@@ -20,6 +20,7 @@ struct DiscoveryPage: Identifiable {
     var issue: String?
     var deck: ListeningDeck?
     var colorIndex: Int?
+    var discovery: DiscoveryBatch?
 }
 
 @Observable @MainActor
@@ -68,6 +69,15 @@ final class DiscoverySession {
         deck = nil
     }
 
+    private func show(_ batch: DiscoveryBatch, for id: UUID, in model: Workspace) {
+        guard !Task.isCancelled, current.id == id, model.trail === self, model.spotify.connected else { return }
+        current.discovery = batch
+        current.tracks = batch.tracks
+        current.reasons = batch.reasons
+        current.origins = batch.origins
+        model.spotify.cache(batch.tracks)
+    }
+
     func start(_ turn: MusicTurn, from page: DiscoveryPage, anchor: TrackInfo?, in model: Workspace) {
         save(page)
         deck = nil
@@ -95,14 +105,21 @@ final class DiscoverySession {
             defer { if current.id == id { loading = false } }
             do {
                 if turn == .closer, let anchor, model.sound.ready {
-                    let skipped = Set(previous.compactMap(\.focus))
-                    let nearby = try? await model.sound.find(
+                    let seen = Set(page.tracks.map(\.id))
+                    let skipped = Set(previous.compactMap(\.focus)).union(model.library.entries.compactMap {
+                        $0.reaction != nil || $0.isSnoozed(at: model.now) ? $0.trackID : nil
+                    })
+                    let neighbors = try? await model.sound.find(
                         from: anchor, duration: page.duration, filters: page.filters, avoid: page.avoid, skip: skipped)
                     try Task.checkCancellation()
                     guard current.id == id, model.trail === self, model.spotify.connected else { return }
-                    if let nearby {
+                    if let nearby = try await neighbors?.confirmed(
+                        by: client, duration: page.duration, filters: page.filters, avoid: page.avoid,
+                        skip: skipped.union([anchor.id]), includePaths: false, preferNewTo: seen)
+                    {
+                        try Task.checkCancellation()
+                        guard current.id == id, model.trail === self, model.spotify.connected else { return }
                         let picks = model.pickRules.rank(nearby.tracks)
-                        let seen = Set(page.tracks.map(\.id))
                         let fresh = picks.filter { !seen.contains($0.track.id) }
                         let chosen = (fresh.isEmpty ? picks : fresh).prefix(25)
                         if !chosen.isEmpty {
@@ -113,7 +130,6 @@ final class DiscoverySession {
                             current.genre = nearby.style ?? page.genre
                             model.spotify.cache(current.tracks)
                             loading = false
-                            await model.spotify.loadSleeves(for: current.tracks)
                             return
                         }
                     }
@@ -136,6 +152,22 @@ final class DiscoverySession {
                     turn: turn, anchor: anchor, suggested: styles, baseGenre: page.genre,
                     avoid: page.avoid, skip: Set(hidden), duration: page.duration, filters: page.filters)
                 current.avoid = route.avoid
+                let keepGenre: String? = if case .twist = turn { page.genre } else { nil }
+                if turn != .away, turn != .closer, model.sound.ready,
+                    let discovery = DiscoverySearch(
+                        route: route, prompts: current.prompts, anchor: turn.pair == nil ? anchor : nil,
+                        keeping: keepGenre, duration: page.duration, filters: page.filters, skip: Set(hidden),
+                        interpreted: styles != nil)
+                {
+                    let batch = try await discovery.run(
+                        client: client, sound: model.sound, interpreter: model.spotify.interpreter, rules: model.pickRules
+                    ) { update in
+                        await self.show(update, for: id, in: model)
+                    }
+                    try Task.checkCancellation()
+                    show(batch, for: id, in: model)
+                    return
+                }
                 var batches: [[TrackInfo]] = Array(repeating: [], count: route.lanes.count)
                 var cursors = [Int?](repeating: 0, count: route.lanes.count)
                 let seen = Set(page.tracks.map(\.id))
@@ -214,6 +246,11 @@ extension Workspace {
             if source == .search {
                 if let phrase = spotify.search.modelInput { page.prompts = [phrase] }
                 page.genre = spotify.searchResults?.detectedGenre
+                if let batch = spotify.searchResults?.discovery {
+                    page.discovery = batch
+                    page.reasons = batch.reasons
+                    page.origins = batch.origins
+                }
                 page.duration = spotify.search.effectiveDuration
                 page.filters = spotify.search.filters
                 page.title = exploreHome ? "Your music" : spotify.search.text.cleanedName.isEmpty ? stageTitle : spotify.search.text
@@ -239,7 +276,7 @@ extension Workspace {
         let page = DiscoveryPage(
             title: origin.title, tracks: origin.tracks, focus: track.id, reasons: origin.reasons,
             origins: origin.origins, prompts: origin.prompts, genre: origin.genre, avoid: origin.avoid,
-            filters: origin.filters, colorIndex: origin.colorIndex)
+            filters: origin.filters, colorIndex: origin.colorIndex, discovery: origin.discovery)
         trail.visit(page, leaving: origin)
         stage = .discovery
     }
@@ -262,9 +299,8 @@ extension Workspace {
 
     func steer(_ turn: MusicTurn, from track: TrackInfo? = nil) {
         guard spotify.connected, var page = listeningPage(focus: track) else { return }
-        if let basis = page.deck?.basis, basis != page.genre {
+        if let basis = page.deck?.basis, page.genre == nil {
             page.genre = basis
-            page.prompts = [basis]
         }
         let anchor = track ?? page.tracks.first { $0.id == page.focus } ?? page.tracks.first
         stage = .discovery

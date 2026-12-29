@@ -45,6 +45,8 @@ private struct ImageDTO: Decodable {
 struct TrackDTO: Decodable {
     struct Restrictions: Decodable { let reason: String? }
     struct Codes: Decodable { let isrc: String? }
+    struct Original: Decodable { let id: String? }
+    let linkedFrom: Original?
     let externalIds: Codes?
     let type: String
     let id: String?
@@ -124,6 +126,63 @@ private struct AlbumDTO: Decodable {
     }
 }
 private struct TrackDetailsDTO: Decodable { let tracks: [DecodedRow<TrackDTO>] }
+
+/// Unlike the persistent search cache this short-lived, per-connection cache only contains
+/// successful checks. A miss, a denial or a transport failure is never proof of availability.
+struct TrackAvailability {
+    var individualOnly = false
+    private var entries: [TrackID: (track: TrackInfo, checked: Date)] = [:]
+
+    func recent(_ id: TrackID, at now: Date) -> TrackInfo? {
+        guard let item = entries[id], (0..<300).contains(now.timeIntervalSince(item.checked)) else { return nil }
+        return item.track
+    }
+
+    mutating func remember(_ tracks: [TrackID: TrackInfo], at now: Date) {
+        if entries.count + tracks.count > 400 { entries.removeAll(keepingCapacity: true) }
+        for (id, track) in tracks { entries[id] = (track, now) }
+    }
+}
+
+extension TrackInfo {
+    func agrees(with track: TrackInfo) -> Bool {
+        guard let isrc, let other = track.isrc else { return true }
+        return isrc == other
+    }
+}
+
+extension SpotifyClient {
+    func confirmBatch(_ candidates: [TrackInfo]) async throws -> [TrackID: TrackInfo] {
+        let ids = candidates.map { $0.id.rawValue }.joined(separator: ",")
+        let data = try await api(.tracks, "/tracks", fields: ["ids": ids])
+        let rows = try data.spotifyDecoded(TrackDetailsDTO.self).tracks
+        let requested = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, $0) })
+        var result: [TrackID: TrackInfo] = [:]
+        for (i, row) in rows.enumerated() {
+            guard let dto = row.value, let track = dto.track else { continue }
+            let source: TrackInfo?
+            if let original = dto.linkedFrom?.id {
+                source = TrackID(original).flatMap { requested[$0] }
+            } else if let direct = requested[track.id] {
+                source = direct
+            } else if rows.count == candidates.count, let code = track.isrc, candidates[i].isrc == code {
+                source = candidates[i]
+            } else { continue }
+            if let source, source.agrees(with: track) { result[source.id] = track }
+        }
+        return result
+    }
+
+    func confirmTrack(_ candidate: TrackInfo) async throws -> TrackInfo? {
+        let data = try await api(.tracks, "/tracks/\(candidate.id.rawValue)")
+        let dto = try data.spotifyDecoded(TrackDTO.self)
+        guard let track = dto.track, candidate.agrees(with: track),
+            track.id == candidate.id || dto.linkedFrom?.id == candidate.id.rawValue
+                || (track.isrc != nil && track.isrc == candidate.isrc)
+        else { return nil }
+        return track
+    }
+}
 private struct SavedDTO: Decodable {
     let addedAt: String?
     let track: TrackDTO?

@@ -107,7 +107,7 @@ public struct TrackSearch: Equatable, Sendable {
             let time = text.firstMatch(of: #/(?i)\s+([0-9]{1,3}(?::[0-5][0-9])?)\s*min(?:ute)?s?\s*$/#),
             let seconds = DurationFilter.parse(String(time.1))
         else { return nil }
-        return (String(text[..<time.range.lowerBound]), seconds)
+        return (String(text[..<time.range.lowerBound]).trimmingCharacters(in: CharacterSet(charactersIn: " ,")), seconds)
     }
 
     /// Only a free-form phrase reaches the model. Explicit Spotify syntax, filters and durations bypass it.
@@ -147,7 +147,7 @@ public struct TrackSearch: Equatable, Sendable {
     private var inlineTime: (phrase: String, seconds: Int)? {
         guard let time = trailingTime else { return nil }
         let choices = interpretation?.readings ?? MusicQuery.readings(of: time.phrase)
-        return choices[0].genre.isEmpty ? nil : time
+        return choices.contains { !$0.genre.isEmpty } ? time : nil
     }
 
     public var effectiveDuration: DurationFilter {
@@ -159,7 +159,7 @@ public struct TrackSearch: Equatable, Sendable {
         duration = value
     }
 
-    fileprivate var readings: [MusicQuery] {
+    var readings: [MusicQuery] {
         if !genre.isEmpty || asKeywords {
             return [
                 MusicQuery(
@@ -171,9 +171,16 @@ public struct TrackSearch: Equatable, Sendable {
     }
 
     public var isEmpty: Bool { query.isEmpty }
+
+    /// Keep exact lookups, fielded queries and release browsing on Spotify's own search path.
+    public var canExplore: Bool {
+        let f = filters.normalized
+        return modelInput != nil && f.artist.isEmpty && f.title.isEmpty && f.album.isEmpty && f.isrc.isEmpty
+            && (intelligence == nil && SearchIntelligence.current == .onDevice || readings.contains { !$0.genre.isEmpty })
+    }
     public var query: String { query(for: readings[0]) }
 
-    fileprivate func query(for reading: MusicQuery) -> String {
+    func query(for reading: MusicQuery) -> String {
         let f = filters.normalized
         var parts = [reading.text]
         for (key, value) in [
@@ -211,6 +218,7 @@ public struct TrackSearchResults: Sendable {
     public private(set) var matches = 0
     public private(set) var target = batchSize
     public private(set) var releases: [SpotifyAlbum] = []
+    public private(set) var discovery: DiscoveryBatch?
     private var highlights: [String: TrackInfo] = [:]
     private var releaseDays: Set<String>?
     private var readings: [MusicQuery]
@@ -273,6 +281,22 @@ public struct TrackSearchResults: Sendable {
     public var canContinue: Bool { nextOffset != nil || localBefore != nil || !remaining.isEmpty }
     public var reachedTarget: Bool { matches >= target }
     public func info(_ id: TrackID) -> TrackInfo? { index[id].map { items[$0] } }
+
+    public var discoverySearch: DiscoverySearch? {
+        guard !groupedByRelease, discovery == nil, nextOffset == 0, !broadened, examined == 0 else { return nil }
+        return DiscoverySearch(request: request, hidden: hidden, refresh: forceReload)
+    }
+
+    public mutating func receive(_ batch: DiscoveryBatch) {
+        guard !groupedByRelease, batch.tracks.count >= (discovery?.tracks.count ?? 0) else { return }
+        let new = batch.tracks.dropFirst(discovery?.tracks.count ?? 0)
+        discovery = batch
+        nextOffset = batch.nextOffset
+        examined = batch.examined
+        skipped = batch.skipped
+        usedNetwork = true
+        append((new + batch.remaining).map { SearchHit(track: $0, release: nil) })
+    }
 
     fileprivate mutating func begin() {
         if reachedTarget { target += Self.batchSize }
@@ -369,7 +393,12 @@ extension SpotifyClient {
             if !results.groupedByRelease, !results.forceReload,
                 let cached = try cachedPage(results.query, offset: position)
             {
-                page = cached.hits
+                if results.discovery != nil {
+                    let live = try await confirm(cached.items)
+                    page = cached.verified(live).hits
+                } else {
+                    page = cached.hits
+                }
                 results.reusedPage = true
             } else {
                 page = try await searchHits(

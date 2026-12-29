@@ -32,6 +32,11 @@ public struct CadenceCommand: Sendable, Equatable {
         if MusicTurn.blend(phrase).pair != nil {
             return Self(action: .blend, term: phrase, days: 0, method: .direct)
         }
+        if phrase.firstMatch(of: #/^(?i:plus|moins)\s+\p{L}/#) != nil,
+            !["plus comme", "moins comme"].contains(where: phrase.nameKey.hasPrefix)
+        {
+            return Self(action: .twist, term: phrase, days: 0, method: .direct)
+        }
         guard let words = TrackSearch(text: phrase).modelInput else {
             return Self(action: .name, term: phrase, days: 0, method: .direct)
         }
@@ -65,7 +70,8 @@ public struct CadenceCommand: Sendable, Equatable {
             return Self(action: .twist, term: input, days: 0, method: .onDevice)
         }
         switch action {
-        case .twist:
+        case .style, .name, .twist:
+            // Dropping words here also drops the listener's mood from all subsequent rounds.
             term = input
         case .blend:
             let target = candidate.cleanedName
@@ -74,16 +80,16 @@ public struct CadenceCommand: Sendable, Equatable {
             } else {
                 return Self(action: .unsupported, term: "", days: 0, method: .failed)
             }
-        case .jump, .name, .style, .newReleases, .openTag, .openPlaylist, .createPlaylist, .tag:
+        case .jump, .newReleases, .openTag, .openPlaylist, .createPlaylist, .tag:
             let value = candidate.cleanedName
             if !value.isEmpty,
                 let range = words.range(of: value, options: [.caseInsensitive, .diacriticInsensitive])
             {
                 term = String(words[range])
-            } else if !value.isEmpty && action != .name && action != .style {
+            } else if !value.isEmpty {
                 return Self(action: .unsupported, term: "", days: 0, method: .failed)
             }
-            if action == .jump || action == .name || action == .style || action == .newReleases {
+            if action == .jump || action == .newReleases {
                 if term.isEmpty && action != .newReleases { term = words }
                 if !term.isEmpty { term += input.dropFirst(words.count) }
             }

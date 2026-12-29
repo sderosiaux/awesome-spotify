@@ -120,6 +120,10 @@ public final class SoundLibrary {
         }
     }
 
+    func vectors(for tracks: [TrackInfo]) async throws -> [TrackID: [Float]] {
+        try await engine.vectors(for: tracks)
+    }
+
     public func find(
         from anchor: TrackInfo, duration: DurationFilter, filters: TrackFilters,
         avoid: Set<String>, skip: Set<TrackID>

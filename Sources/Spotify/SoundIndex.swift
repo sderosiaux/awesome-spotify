@@ -72,6 +72,12 @@ struct SoundIndex: Sendable {
         return Array(scores.indices.sorted { scores[$0] > scores[$1] }.prefix(count))
     }
 
+    func vector(at row: Int) -> [Float] {
+        precondition((0..<archive.rows).contains(row))
+        let start = 32 + row * 64
+        return vectors.withUnsafeBytes { Array($0.bindMemory(to: Float.self)[start..<(start + 64)]) }
+    }
+
     func nearest(
         to seed: Int, limit: Int = 96, probes count: Int = 48,
         seconds: ClosedRange<Int>? = nil, years: ClosedRange<Int>? = nil
@@ -79,9 +85,7 @@ struct SoundIndex: Sendable {
         guard (0..<archive.rows).contains(seed), (1...512).contains(limit), (1...512).contains(count)
         else { throw CocoaError(.fileReadCorruptFile) }
         try Task.checkCancellation()
-        let query = vectors.withUnsafeBytes { raw in
-            Array(raw.bindMemory(to: Float.self)[(32 + 64 * seed)..<(32 + 64 * seed + 64)])
-        }
+        let query = vector(at: seed)
         let cells = probes(query, count: count)
         let bounds = partitions.boundaries
         let capacity = limit + 24

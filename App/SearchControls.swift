@@ -16,7 +16,7 @@ struct SearchMethodBadge: View {
         case .preparing:
             "Apple Intelligence is getting ready. Cadence uses built-in search rules until the model is available."
         case .failed:
-            "Apple Intelligence couldn’t interpret this search. Cadence used its built-in rules. Try rephrasing or reload."
+            "Apple Intelligence couldn’t complete this search. Cadence used its built-in rules. Reload to try again."
         case .unsupported:
             "Cadence uses built-in search rules. On-device interpretation requires a Mac with Apple Intelligence and macOS 26 or later."
         case .direct:
@@ -113,7 +113,12 @@ struct CommandBar: View {
         if narrow { Spacer(minLength: 0) }
         if let results = browser.searchResults {
             HStack(spacing: 8) {
-                if results.localOnly && !browser.loading {
+                if browser.refining || (results.discovery?.soundMatches ?? 0) > 0 {
+                    let count = results.discovery?.soundMatches ?? 0
+                    Label(browser.refining ? "Refining…" : "\(count) by sound", systemImage: "waveform")
+                        .font(.caption.weight(.medium)).foregroundStyle(Ink.quiet).lineLimit(1)
+                        .help("Embeat compares tracks on this Mac. Spotify checks availability. Love or Pass to adjust the order.")
+                } else if results.localOnly && !browser.loading {
                     Label("On Mac", systemImage: "internaldrive")
                         .font(.caption.weight(.medium)).foregroundStyle(Ink.quiet).lineLimit(1)
                         .help("Results from earlier searches on this Mac. Reload to check Spotify.")

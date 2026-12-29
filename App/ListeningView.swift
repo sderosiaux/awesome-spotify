@@ -39,12 +39,24 @@ struct ListeningView: View {
         return model.single ?? model.songs.first
     }
 
+    private func adjusted(_ songs: [Song], mix: DiscoveryBatch?, focus: TrackID?) -> [Song] {
+        guard let mix else { return songs }
+        let votes = Dictionary(uniqueKeysWithValues: songs.compactMap { song in
+            song.entry.reaction.map { (song.entry.trackID, $0) }
+        })
+        guard !votes.isEmpty else { return songs }
+        let order = mix.order(votes: votes, keeping: focus)
+        let positions = Dictionary(uniqueKeysWithValues: zip(order, order.indices))
+        return songs.sorted { positions[$0.entry.trackID, default: .max] < positions[$1.entry.trackID, default: .max] }
+    }
+
     private var page: (songs: [Song], reasons: [TrackID: String]) {
         if model.following && branch == nil { return ([], [:]) }
         if home { return (model.trail.home.map(model.song).filter(ListeningFilter.explore.includes), [:]) }
         if exploring {
             let page = model.trail.current
-            return (page.tracks.map(model.song).filter(ListeningFilter.explore.includes), page.reasons)
+            let rows = adjusted(page.tracks.map(model.song), mix: page.discovery, focus: preview ?? page.focus)
+            return (rows.filter(ListeningFilter.explore.includes), page.reasons)
         }
         let candidates: [Song]
         if catalog {
@@ -63,6 +75,10 @@ struct ListeningView: View {
             for match in matches { reasons[match.track.id] = match.reason }
             let unknown = candidates.filter { $0.info == nil && ListeningFilter.picks.includes($0) }
             return (matches.compactMap { rows[$0.track.id] } + unknown, reasons)
+        }
+        if branch == nil, model.source == .search, let mix = model.spotify.searchResults?.discovery {
+            let rows = adjusted(candidates, mix: mix, focus: model.single?.entry.trackID)
+            return (filter == .all ? rows : rows.filter(filter.includes), mix.reasons)
         }
         return (showFilter && filter != .all ? candidates.filter(filter.includes) : candidates, [:])
     }

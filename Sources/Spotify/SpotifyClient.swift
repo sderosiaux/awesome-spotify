@@ -50,6 +50,7 @@ public actor SpotifyClient {
     private let authorize: @Sendable (PKCE) async throws -> String
     private var credentials: SpotifyCredentials?
     private var searchCache: SearchCache?
+    private var availability = TrackAvailability()
     private var cacheGeneration = UUID()
 
     public func enableSearchCache(at url: URL) throws {
@@ -63,6 +64,7 @@ public actor SpotifyClient {
     }
 
     public func clearSearchCache() throws {
+        availability = TrackAvailability()
         cacheGeneration = UUID()
         try searchCache?.clear()
     }
@@ -208,6 +210,7 @@ public actor SpotifyClient {
 
     private func resetSession() {
         sessionID = UUID()
+        availability = TrackAvailability()
         access = nil
         refreshing?.cancel()
         refreshing = nil
@@ -237,6 +240,48 @@ public actor SpotifyClient {
     private func checkSession(_ session: UUID) throws {
         try Task.checkCancellation()
         guard sessionID == session else { throw CancellationError() }
+    }
+
+    /// A match from an independent catalog is only a candidate. Use the track Spotify returns
+    /// for this account, including a relinked edition, for every displayed and playable result.
+    func confirm(_ candidates: [TrackInfo], refresh: Bool = false) async throws -> [TrackID: TrackInfo] {
+        try Task.checkCancellation()
+        try checkGrant()
+        let session = sessionID
+        let generation = cacheGeneration
+        var matches: [TrackID: TrackInfo] = [:]
+        var missing: [TrackInfo] = []
+        var seen = Set<TrackID>()
+        for item in candidates where !item.id.isDemo && seen.insert(item.id).inserted {
+            if !refresh, let track = availability.recent(item.id, at: now()) {
+                if item.agrees(with: track) { matches[item.id] = track }
+            } else {
+                missing.append(item)
+            }
+        }
+        guard !missing.isEmpty else { return matches }
+        guard missing.count <= 100 else { throw SpotifyError.invalidRequest }
+        var verified: [TrackID: TrackInfo] = [:]
+        if !availability.individualOnly {
+            do {
+                verified = try await confirmBatch(missing)
+            } catch SpotifyError.restricted, SpotifyError.unavailable {
+                try checkSession(session)
+                availability.individualOnly = true
+            }
+        }
+        if availability.individualOnly {
+            // Some app grants only allow single-track reads. Never fan a batch into 100 calls.
+            for item in missing.prefix(4) {
+                try checkSession(session)
+                do {
+                    verified[item.id] = try await confirmTrack(item)
+                } catch SpotifyError.unavailable { continue }
+            }
+        }
+        try checkSession(session)
+        if generation == cacheGeneration { availability.remember(verified, at: now()) }
+        return matches.merging(verified) { _, new in new }
     }
 
     private func accessToken(session: UUID, rejected: UUID? = nil) async throws -> Access {

@@ -73,20 +73,22 @@ final class ListeningDeck {
                 skip.formUnion(pastLeads)
             }
             checkedSound = model.sound.ready
-            let nearby = try? await model.sound.find(
+            let neighbors = try? await model.sound.find(
                 from: track, duration: page.duration, filters: page.filters, avoid: page.avoid, skip: skip)
             try Task.checkCancellation()
             guard request == attempt, model.spotify === browser, browser.connected else { return }
-            if let nearby {
+            if let nearby = try await neighbors?.confirmed(
+                by: browser.client, duration: page.duration, filters: page.filters, avoid: page.avoid,
+                skip: skip.union([anchor]), includePaths: true)
+            {
+                try Task.checkCancellation()
+                guard request == attempt, model.spotify === browser, browser.connected else { return }
                 let paths = nearby.paths()
                 if !paths.isEmpty {
                     basis = nearby.style ?? page.genre
                     mixes = paths
                     soundLabel = nearby.subtitle
                     loading = false
-                    // Display immediately. The artwork lookup can fail without changing the music.
-                    let leads = visible(in: model).compactMap { $0.tracks.first }
-                    await browser.loadSleeves(for: leads)
                     return
                 }
             }

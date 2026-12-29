@@ -65,8 +65,8 @@ public struct PickRules: Sendable {
         return "\(field):\"\(value.prefix(220))\""
     }
 
-    public func rank(_ candidates: [TrackInfo]) -> [Pick] {
-        var seen = excluded
+    public func rank(_ candidates: [TrackInfo], includeDecided: Bool = false) -> [Pick] {
+        var seen = includeDecided ? Set<TrackID>() : excluded
         var matches: [(pick: Pick, votes: Int, broader: Int)] = []
         for track in candidates where seen.insert(track.id).inserted {
             let fields = Filters(track)

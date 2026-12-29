@@ -4,10 +4,11 @@ import GRDB
 
 /// These descriptors come exclusively from the independent, offline catalog.
 struct SoundRecord: Sendable {
-    let track: TrackInfo
+    var track: TrackInfo
     let tempo: Int
     let energy: Int?
     let styles: [String]
+    var vector: [Float] = []
     var summary: String {
         [
             tempo > 0 ? "\(tempo) BPM" : nil,
@@ -24,6 +25,29 @@ public struct SoundNeighbors: Sendable {
     public var style: String? { seed.styles.first }
     public var subtitle: String { seed.summary }
     public var tracks: [TrackInfo] { candidates.map(\.track) }
+
+    public func confirmed(
+        by client: SpotifyClient, duration: DurationFilter, filters: TrackFilters, avoid: Set<String>,
+        skip: Set<TrackID>, includePaths: Bool, preferNewTo seenTracks: Set<TrackID> = []
+    ) async throws -> SoundNeighbors? {
+        let leads = includePaths ? paths().compactMap { $0.tracks.first } : []
+        let fresh = candidates.filter { !seenTracks.contains($0.track.id) }
+        let requested = leads + (fresh.isEmpty ? candidates : fresh).prefix(36).map(\.track)
+        let verified = try await client.confirm(requested)
+        var seen = RecordingSet()
+        _ = seen.insert(seed.track)
+        let fields = filters.normalized
+        let available = candidates.compactMap { candidate -> SoundRecord? in
+            guard let track = verified[candidate.track.id], !skip.contains(track.id),
+                duration.matches(track.durationMS), fields.includes(track),
+                avoid.isDisjoint(with: MusicRoute.artists(track)), seen.insert(track)
+            else { return nil }
+            var match = candidate
+            match.track = track
+            return match
+        }
+        return available.isEmpty ? nil : SoundNeighbors(seed: seed, candidates: available)
+    }
 
     public func paths() -> [DirectionMix] {
         var groups: [DirectionMix] = []
@@ -138,7 +162,7 @@ struct LocalCatalog {
                     track: track, tempo: row["bpm"] ?? 0, energy: row["energy"],
                     styles: (styles ?? "").split(separator: ",").map { String($0).cleanedName }.filter {
                         !$0.isEmpty
-                    })
+                    }, vector: sound.vector(at: i))
             }
             return ordinals.compactMap { result[$0] }
         }
@@ -158,6 +182,23 @@ actor SoundEngine {
     func load(_ root: URL) throws {
         catalog = try LocalCatalog(root)
         recent.removeAll()
+    }
+
+    /// Direct Spotify hits can be voted on too. Resolve their descriptors in one read,
+    /// without running a neighborhood search for every cover.
+    func vectors(for tracks: [TrackInfo]) throws -> [TrackID: [Float]] {
+        guard let catalog else { return [:] }
+        var rows: [Int: [TrackInfo]] = [:]
+        for track in tracks {
+            try Task.checkCancellation()
+            if let row = try catalog.resolve(track) { rows[row, default: []].append(track) }
+        }
+        var result: [TrackID: [Float]] = [:]
+        for record in try catalog.metadata(Array(rows.keys)) {
+            guard let row = catalog.sound.row(for: record.track.id.rawValue), let matches = rows[row] else { continue }
+            for match in matches where match.agrees(with: record.track) { result[match.id] = record.vector }
+        }
+        return result
     }
 
     func find(
@@ -191,24 +232,44 @@ actor SoundEngine {
         }
         guard let seed = items.first else { return nil }
         if let expected = anchor.isrc, let actual = seed.track.isrc, actual != expected { return nil }
-        var seen = skip.union([anchor.id, seed.track.id])
-        var recordings = Set([anchor.isrc, seed.track.isrc].compactMap { $0 })
-        var names = Set([anchor.recordingKey, seed.track.recordingKey])
+        var seen = RecordingSet()
+        _ = seen.insert(seed.track)
+        _ = seen.insert(anchor)
         let selected = items.dropFirst().filter { item in
             let t = item.track
-            guard !t.title.isEmpty, !t.artist.isEmpty, seen.insert(t.id).inserted,
-                duration.matches(t.durationMS), avoid.isDisjoint(with: MusicRoute.artists(t)),
-                fields.artist.isEmpty || t.artist.nameKey.contains(fields.artist.nameKey),
-                fields.title.isEmpty || t.title.nameKey.contains(fields.title.nameKey),
-                fields.album.isEmpty || t.album?.nameKey.contains(fields.album.nameKey) == true,
-                fields.isrc.isEmpty || t.isrc == fields.isrc,
-                !names.contains(t.recordingKey), !(t.isrc.map(recordings.contains) ?? false)
-            else { return false }
-            names.insert(t.recordingKey)
-            if let code = t.isrc { recordings.insert(code) }
-            return true
+            return !t.title.isEmpty && !t.artist.isEmpty && !skip.contains(t.id)
+                && duration.matches(t.durationMS) && avoid.isDisjoint(with: MusicRoute.artists(t))
+                && fields.includes(t) && seen.insert(t)
         }
         guard !selected.isEmpty else { return nil }
         return SoundNeighbors(seed: seed, candidates: selected)
+    }
+}
+
+/// A reissue can have a different Spotify ID. Never merge tracks just because both lack a code.
+struct RecordingSet {
+    private var ids = Set<TrackID>()
+    private var codes = Set<String>()
+    private var titles = Set<String>()
+
+    mutating func insert(_ track: TrackInfo) -> Bool {
+        let id = ids.insert(track.id).inserted
+        let code = track.isrc.map { codes.insert($0).inserted } ?? true
+        let title = track.title.isEmpty || track.artist.isEmpty || titles.insert(track.recordingKey).inserted
+        return id && code && title
+    }
+}
+
+extension TrackFilters {
+    func includes(_ track: TrackInfo) -> Bool {
+        if !year.isEmpty {
+            let range = year.split(separator: "-").compactMap { Int($0) }
+            guard let lower = range.first, let upper = range.last, let y = track.releaseYear,
+                y >= lower, y <= upper else { return false }
+        }
+        return (artist.isEmpty || track.artist.nameKey.contains(artist.nameKey))
+            && (title.isEmpty || track.title.nameKey.contains(title.nameKey))
+            && (album.isEmpty || track.album?.nameKey.contains(album.nameKey) == true)
+            && (isrc.isEmpty || track.isrc == isrc)
     }
 }

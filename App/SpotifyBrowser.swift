@@ -22,12 +22,12 @@ extension SpotifyClient {
 final class SpotifyBrowser {
     @ObservationIgnored lazy var client = SpotifyClient()
     @ObservationIgnored var interpreter = MusicInterpreter()
+    @ObservationIgnored private weak var searchModel: Workspace?
     @ObservationIgnored private(set) var artwork = ArtworkCache()
     private(set) var picks = PickSession()
     private(set) var albums = AlbumBrowser()
     private(set) var discovery = DiscoverySession()
     let moments = MomentSession()
-    private var bulkArtworkDenied = false
     var binding: SpotifyConnection?
     var connected = false
     var signingIn = false
@@ -48,6 +48,7 @@ final class SpotifyBrowser {
     private(set) var searchResults: TrackSearchResults?
     private(set) var searchIssue: String?
     private(set) var interpreting = false
+    private(set) var refining = false
     var playlist: SpotifyPlaylist?
     var results: [Entry] = []
     var lists: [SpotifyPlaylist] = []
@@ -95,6 +96,7 @@ final class SpotifyBrowser {
         searchResults = nil
         searchIssue = nil
         interpreting = false
+        refining = false
         next = nil
     }
 
@@ -114,30 +116,9 @@ final class SpotifyBrowser {
         discovery = DiscoverySession()
         interpreter = MusicInterpreter()
         artwork = ArtworkCache()
-        bulkArtworkDenied = false
         picks = PickSession()
         metadata = [:]
         metadataOrder = []
-    }
-
-    /// Artwork is optional. A covered record never needs a Spotify search to pick its neighbors.
-    func loadSleeves(for choices: [TrackInfo]) async {
-        guard connected, !choices.isEmpty else { return }
-        let session = discovery
-        let ids = Array(choices.map(\.id).filter { info($0)?.artwork == nil }.prefix(25))
-        guard !ids.isEmpty else { return }
-        let known = (try? await client.cachedDetails(ids)) ?? []
-        guard !Task.isCancelled, connected, discovery === session else { return }
-        cache(known)
-        let missing = ids.filter { info($0)?.artwork == nil }
-        guard !missing.isEmpty, !bulkArtworkDenied else { return }
-        do {
-            let details = try await client.trackDetails(missing)
-            guard !Task.isCancelled, connected, discovery === session else { return }
-            cache(details)
-        } catch SpotifyError.restricted {
-            if discovery === session { bulkArtworkDenied = true }
-        } catch { /* Offline catalog titles and playback links remain usable. */ }
     }
 
     func cache(_ tracks: [TrackInfo], preservePage: Bool = true) {
@@ -194,8 +175,11 @@ final class SpotifyBrowser {
         load(source: source)
     }
 
-    func startSearch(_ input: TrackSearch, hidden: Set<TrackID>, forceReload: Bool, local: TrackSearchResults?) {
+    func startSearch(
+        _ input: TrackSearch, hidden: Set<TrackID>, forceReload: Bool, local: TrackSearchResults?, in model: Workspace
+    ) {
         clearPage()
+        searchModel = model
         searchID = UUID()
         search = input
         guard sources.contains(.search), !input.isEmpty, input.validationIssue == nil else { return }
@@ -212,6 +196,7 @@ final class SpotifyBrowser {
         request?.cancel()
         request = nil
         interpreting = false
+        refining = false
         loading = false
     }
 
@@ -220,22 +205,40 @@ final class SpotifyBrowser {
         loading = true
         searchIssue = nil
         interpreting = initial.examined == 0 && !initial.broadened && initial.request.intelligence != .direct
+        let explore = interpreting && searchModel?.sound.ready == true && initial.request.canExplore
+        let generation = searchID
         request = Task { [weak self, client, interpreter] in
             do {
-                if self?.interpreting == true, let local = try await client.localSearch(initial), local.matches > 0 {
+                if !explore, self?.interpreting == true, let local = try await client.localSearch(initial), local.matches > 0 {
                     try Task.checkCancellation()
                     self?.interpreting = false
                     self?.showSearchResults(local)
                     self?.loading = false
                     return
                 }
-                let ready = try await initial.interpreted(by: interpreter)
+                var ready = try await initial.interpreted(by: interpreter)
                 try Task.checkCancellation()
+                guard self?.searchID == generation else { return }
                 self?.search = ready.request
                 self?.searchResults = ready
                 self?.interpreting = false
-                try await client.browseTracks(ready) { [weak self] update in
-                    self?.showSearchResults(update)
+                if explore, let discovery = ready.discoverySearch, let model = self?.searchModel {
+                    self?.refining = true
+                    let batch = try await discovery.run(
+                        client: client, sound: model.sound, interpreter: interpreter, rules: model.pickRules
+                    ) { [weak self] update in
+                        await self?.showDiscovery(update, generation: generation)
+                    }
+                    try Task.checkCancellation()
+                    guard self?.searchID == generation else { return }
+                    ready.receive(batch)
+                    self?.showSearchResults(ready)
+                    self?.refining = false
+                }
+                if !explore || !ready.reachedTarget, ready.canContinue {
+                    try await client.browseTracks(ready) { [weak self] update in
+                        self?.showSearchResults(update)
+                    }
                 }
                 try Task.checkCancellation()
             } catch {
@@ -244,8 +247,15 @@ final class SpotifyBrowser {
                 if error as? SpotifyError == .reauthorize { self?.setupError = error.localizedDescription }
             }
             self?.interpreting = false
+            self?.refining = false
             self?.loading = false
         }
+    }
+
+    private func showDiscovery(_ batch: DiscoveryBatch, generation: UUID) {
+        guard generation == searchID, !Task.isCancelled, var update = searchResults else { return }
+        update.receive(batch)
+        showSearchResults(update)
     }
 
     private func showSearchResults(_ update: TrackSearchResults) {
@@ -319,6 +329,7 @@ extension Workspace {
 
     // A matching local search can render without waiting for either language model.
     func searchOnMac(_ input: TrackSearch) async throws -> Bool {
+        guard !sound.ready || !input.canExplore else { return false }
         let browser = spotify
         let initial = TrackSearchResults(input, hidden: hiddenSearchTracks)
         guard let hits = try await browser.client.localSearch(initial), hits.matches > 0 else { return false }
@@ -340,7 +351,7 @@ extension Workspace {
         if input != spotify.search || forceReload { trail.deck = nil }
         stage = .library
         filter = ""
-        spotify.startSearch(input, hidden: hiddenSearchTracks, forceReload: forceReload, local: local)
+        spotify.startSearch(input, hidden: hiddenSearchTracks, forceReload: forceReload, local: local, in: self)
         refresh()
     }
 
