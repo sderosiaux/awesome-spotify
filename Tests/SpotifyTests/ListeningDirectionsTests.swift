@@ -10,12 +10,27 @@ struct ListeningDirectionsTests {
         TrackInfo(id: TrackID(String(format: "t%021d", n))!, title: "Title \(n)", artist: artist)
     }
 
-    @Test func directionsRequirePlainWordsAndDifferentGenres() {
-        #expect(ListeningDirection("Serene", #"metal" artist:"X"#, "") == nil)
-        #expect(ListeningDirection("Serene", "NOT jazz", "") == nil)
-        #expect(ListeningDirection("Dreamy", "Dreamy", "pop") == nil)
-        #expect(ListeningDirection("Quiet", "Dream Pop", "dream pop")?.genres == ["dream pop"])
-        #expect(ListeningDirection("Quiet", "", "ambient")?.genres == ["ambient"])
+    private func seed(_ track: TrackInfo, genre: String? = nil) async -> RecommendationSeed {
+        await .lookup(id: track.id, credits: track.credits, notes: [], sound: nil, intent: nil, genre: genre)
+    }
+
+    @Test func directionInputsAreIndependentAndOnlyAllowPlainSearchPhrases() async {
+        #expect(ListeningDirection(artist: #"X" artist:"Other"#, song: "", mood: "", genre: "") == nil)
+        #expect(ListeningDirection(artist: "West", song: "track:Other", mood: "", genre: "") == nil)
+        let idea = ListeningDirection(artist: "West", song: "One", mood: "Calm", genre: "NOT jazz")
+        #expect(idea?.genre == nil)
+        var input = track(1, "Must not be sent")
+        let artistID = "7wU1naftD3lNq7rNsiDvOR"
+        input.credits = [ArtistCredit(id: artistID, name: input.artist)]
+        let reference = await seed(input, genre: "folk")
+        #expect(reference.artists == ["Paul van Dyk"])
+        #expect(reference.intent == nil)
+        #expect(!reference.neighbors.isEmpty)
+        #expect(reference.neighbors.allSatisfy { $0.id != artistID && reference.styles.contains($0.style) })
+        #expect(!reference.prompt.contains(artistID) && !reference.prompt.contains(input.artist))
+        #expect(!reference.prompt.contains(input.title))
+        let unknown = await seed(track(2, "No public reference"))
+        #expect(!unknown.hasTrackContext && unknown.prompt.isEmpty)
     }
 
     @Test func diversePlayableCoversRespectVotesAndVisitedTracks() {
@@ -46,23 +61,26 @@ struct ListeningDirectionsTests {
         #expect(ready.flatMap(\.tracks).allSatisfy { [same, neutral, related].contains($0) })
     }
 
-    @Test @MainActor func alternateGenreKeepsFiltersAndChecksRealAvailability() async throws {
+    @Test @MainActor func directionVerifiesArtistAndSongAndKeepsFilters() async throws {
         let http = ScriptedHTTP { request in
             if request.testPath == "/api/token" { return testToken }
             let q = try #require(request.query("q"))
-            #expect(q.contains("year:2022-2026"))
-            let alt = q.contains("ambient")
+            #expect(q.hasSuffix("year:2022-2026"))
+            #expect(q.hasPrefix(#"artist:"East""#))
             let rows =
-                alt
+                q.contains("track:")
                 ? """
-                {"type":"track","id":"t000000000000000000001","name":"Anchor","duration_ms":480000},
-                {"type":"track","id":"t000000000000000000002","name":"Avoid","artists":[{"name":"West"}],"duration_ms":480000},
-                {"type":"track","id":"t000000000000000000003","name":"New","duration_ms":477000},
-                {"type":"track","id":"t000000000000000000004","name":"Short","duration_ms":101000},
-                {"type":"track","id":"t000000000000000000005","name":"Unavailable","is_playable":false,"duration_ms":480000}
-                """ : ""
-            return response(
-                """
+                    {"type":"track","id":"t000000000000000000001","name":"Wanted","artists":[{"id":"east","name":"East"}],"duration_ms":480000},
+                    {"type":"track","id":"t000000000000000000002","name":"Wanted","artists":[{"id":"homonym","name":"East"}],"duration_ms":480000},
+                    {"type":"track","id":"t000000000000000000003","name":"Another","artists":[{"id":"east","name":"East"}],"duration_ms":480000}
+                    """
+                : """
+                    {"type":"track","id":"t000000000000000000004","name":"Avoid","artists":[{"id":"east","name":"East"},{"name":"West"}],"duration_ms":480000},
+                    {"type":"track","id":"t000000000000000000005","name":"Short","artists":[{"id":"east","name":"East"}],"duration_ms":105000},
+                    {"type":"track","id":"t000000000000000000006","name":"Unavailable","is_playable":false,"artists":[{"id":"east","name":"East"}],"duration_ms":480000},
+                    {"type":"track","id":"t000000000000000000007","name":"Actual song","artists":[{"id":"east","name":"East"}],"duration_ms":477000}
+                    """
+            return response("""
                 {"tracks":{"limit":10,"offset":0,"items":[\(rows)],"next":null}}
                 """)
         }
@@ -70,18 +88,21 @@ struct ListeningDirectionsTests {
         _ = try await client.restore()
         var filters = TrackFilters()
         filters.year = "2022-2026"
+        let anchor = track(1, "")
         let search = DirectionSearch(
-            anchor: track(1, ""), filters: filters, duration: .around(seconds: 480), avoid: ["west"], skip: [])
-        let idea = try #require(ListeningDirection("Ethereal", "space rock", "ambient"))
+            anchor: anchor, filters: filters, duration: .around(seconds: 480), avoid: ["west"], skip: [])
+        let idea = try #require(ListeningDirection(
+            artist: "East", artistID: "east", song: "Wanted", mood: "Ethereal", genre: "trance"))
         var found: [DirectionMix] = []
-        let hit = try await search.find([idea], local: [], open: false, using: client) { found = $0 }
-        #expect(hit)
-        #expect(found.first?.genre == "ambient")
-        #expect(found.flatMap(\.tracks).map(\.title) == ["New"])
+        let hit = try await search.find(from: await seed(anchor, genre: "trance"), using: client,
+            suggest: { _, _ in [idea] }) { found = $0 }
+        #expect(hit && found.first?.source == .suggestedArtist)
+        #expect(found.first?.detail == "Your search")
+        #expect(found.flatMap(\.tracks).map(\.title) == ["Actual song"])
         #expect(await http.requests.filter { $0.testPath == "/v1/search" }.count == 2)
     }
 
-    @Test func unknownArtistCanExploreWithoutTheModelAndStopsOnQuotaErrors() async throws {
+    @Test func directionStopsOnQuotaErrors() async throws {
         let http = ScriptedHTTP { request in
             if request.testPath == "/api/token" { return testToken }
             #expect(request.query("q") == #"artist:"Echo""#)
@@ -89,38 +110,67 @@ struct ListeningDirectionsTests {
         }
         let client = http.client()
         _ = try await client.restore()
-        let search = DirectionSearch(anchor: track(1, "Echo"), filters: .init(), duration: .any, avoid: [], skip: [])
+        let anchor = track(1, "Echo")
+        let search = DirectionSearch(anchor: anchor, filters: .init(), duration: .any, avoid: [], skip: [])
         do {
-            _ = try await search.find([], local: [], open: true, using: client) { _ in Issue.record("Unexpected batch")
+            _ = try await search.find(from: await seed(anchor), using: client, suggest: { _, _ in [] }) { _ in
+                Issue.record("Unexpected batch")
             }
             Issue.record("Lost the quota error")
         } catch SpotifyError.rateLimited {}
         #expect(await http.requests.filter { $0.testPath == "/v1/search" }.count == 1)
     }
 
-    @Test @MainActor func sparsePagesLeaveRoomForTheFourthDirection() async throws {
+    @Test @MainActor func directionChecksAlbumIdentityAndRecordingCopiesWithoutAModel() async throws {
         let http = ScriptedHTTP { request in
             if request.testPath == "/api/token" { return testToken }
-            let last = request.query("q")?.contains("ambient") == true
+            let rows = request.query("q")?.hasPrefix("album:") == true
+                ? """
+                    {"type":"track","id":"t000000000000000000002","name":"Different release","album":{"name":"Night","id":"other"}},
+                    {"type":"track","id":"t000000000000000000003","name":"Reissue","album":{"id":"same"},"external_ids":{"isrc":"USZZZ0000001"}},
+                    {"type":"track","id":"t000000000000000000004","name":"Next song","album":{"id":"same"}}
+                    """ : ""
+            return response("""
+                {"tracks":{"limit":10,"offset":0,"items":[\(rows)],"next":null}}
+                """)
+        }
+        let client = http.client()
+        _ = try await client.restore()
+        var anchor = track(1, "Echo")
+        anchor.isrc = "USZZZ0000001"
+        anchor.album = "Night"
+        anchor.albumID = "same"
+        let search = DirectionSearch(anchor: anchor, filters: .init(), duration: .any, avoid: [], skip: [])
+        var found: [DirectionMix] = []
+        _ = try await search.find(from: await seed(anchor), using: client, suggest: { _, _ in [] }) { found = $0 }
+        #expect(found.map(\.title) == ["Same album"])
+        #expect(found.flatMap(\.tracks).map(\.title) == ["Next song"])
+        #expect(found.first?.tracks.first?.albumID == "same")
+    }
+
+    @Test @MainActor func sparseDirectionsLeaveRoomForTheFourthArtist() async throws {
+        let http = ScriptedHTTP { request in
+            if request.testPath == "/api/token" { return testToken }
             let offset = try #require(Int(request.query("offset") ?? ""))
-            return response(
-                """
+            let last = request.query("q") == #"artist:"South""#
+            return response("""
                 {"tracks":{"limit":10,"offset":\(offset),"items":[
-                    {"type":"track","id":"t000000000000000000002","name":"Test","duration_ms":\(last ? 480000 : 90000)}
+                  {"type":"track","id":"t000000000000000000002","name":"Song",
+                   "artists":[{"name":"South"}],"duration_ms":\(last ? 480000 : 90000)}
                 ],"next":"next"}}
                 """)
         }
         let client = http.client()
         _ = try await client.restore()
+        let anchor = track(1, "")
         let search = DirectionSearch(
-            anchor: track(1, ""), filters: .init(), duration: .around(seconds: 480), avoid: [], skip: [])
-        let ideas = [
-            ListeningDirection("Soft", "jazz", "folk"), ListeningDirection("Fast", "metal", "rock"),
-            ListeningDirection("Warm", "trance", "house"), ListeningDirection("Calm", "ambient", "drone"),
-        ].compactMap { $0 }
+            anchor: anchor, filters: .init(), duration: .around(seconds: 480), avoid: [], skip: [])
+        let ideas = ["West", "East", "North", "South"].compactMap {
+            ListeningDirection(artist: $0, song: "", mood: "Driving", genre: "trance")
+        }
         var found: [DirectionMix] = []
-        _ = try await search.find(ideas, local: [], open: false, using: client) { found = $0 }
-        #expect(found.map(\.title) == ["Calm"])
+        _ = try await search.find(from: await seed(anchor), using: client, suggest: { _, _ in ideas }) { found = $0 }
+        #expect(found.flatMap(\.tracks).map(\.artist) == ["South"])
         #expect(await http.requests.filter { $0.testPath == "/v1/search" }.count == 7)
     }
 
@@ -196,41 +246,43 @@ struct ListeningDirectionsTests {
         #expect(try await reopened.cachedPage(query.query, offset: 0) == nil)
     }
 
-    @Test @MainActor func previousMoodSearchFillsSparseGenreWithoutRelaxingFilters() async throws {
+    @Test @MainActor func directionSearchBypassesStalePagesWithoutChangingManualSearches() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "Search.sqlite")
+        let cache = try SearchCache(at: url, account: testLink.accountID)
+        let anchor = track(1, "Echo")
+        let stale = track(2, "Echo")
+        let query = #"artist:"Echo""#
+        try cache.save(SpotifyPage(items: [stale], nextOffset: nil, skipped: 0),
+            query: query, offset: 0, now: testStart)
         let http = ScriptedHTTP { request in
             if request.testPath == "/api/token" { return testToken }
-            let long = request.query("q")?.hasPrefix("quiet ") == true
-            return response(
-                """
-                {"tracks":{"limit":10,"offset":0,"items":[
-                    {"type":"track","id":"t00000000000000000000\(long ? 2 : 3)","name":"Song","duration_ms":\(long ? 480000 : 105000)}
-                ],"next":null}}
+            let rows: String
+            switch request.query("q") {
+            case query:
+                rows = #"{"type":"track","id":"t000000000000000000003","name":"New","artists":[{"name":"Echo"}]}"#
+            case #"artist:"Air" track:"Cloud""#:
+                rows = #"{"type":"track","id":"t000000000000000000004","name":"Cloud","artists":[{"name":"Air"}]}"#
+            default: rows = ""
+            }
+            return response("""
+                {"tracks":{"limit":10,"offset":0,"items":[\(rows)],"next":null}}
                 """)
         }
-        let clock = TestInstant()
-        let client = http.client(clock: clock)
-        try await client.enableSearchCache(at: root.appending(path: "Search.sqlite"))
-        _ = try await client.search(TrackSearch(text: "quiet", genre: "trance").query)
-        clock.advance(120 * 86_400)
-        let idea = try #require(ListeningDirection("Warm", "trance", ""))
-        let anchor = track(1, "")
-        func directions(_ filters: TrackFilters) async throws -> [DirectionMix] {
-            let search = DirectionSearch(
-                anchor: anchor, filters: filters, duration: .around(seconds: 480), avoid: [], skip: [])
-            var found: [DirectionMix] = []
-            _ = try await search.find([idea], local: [], open: false, using: client) { found = $0 }
-            return found
+        let client = http.client()
+        try await client.enableSearchCache(at: url)
+        let idea = try #require(ListeningDirection(artist: "Air", song: "Cloud", mood: "Soft", genre: "ambient"))
+        let search = DirectionSearch(anchor: anchor, filters: .init(), duration: .any, avoid: [], skip: [])
+        var publications: [[DirectionMix]] = []
+        _ = try await search.find(from: await seed(anchor), using: client, suggest: { _, _ in [idea] }) {
+            publications.append($0)
         }
-        let mixed = try await directions(TrackFilters())
-        #expect(mixed.first?.tracks.first?.id == track(2, "").id)
-        #expect(await http.requests.count == 2)
-        #expect(try await client.localTracks(TrackSearch(genre: "psytrance").query).isEmpty)
-        var filtered = TrackFilters()
-        filtered.year = "2020"
-        let strict = try await directions(filtered)
-        #expect(strict.isEmpty)
+        #expect(publications.first?.first?.tracks.first?.title == "New")
+        #expect(publications.last?.map(\.source) == [.catalog, .suggestedSong])
+        #expect(publications.last?.last?.tracks.first?.title == "Cloud")
+        #expect(try await client.search(query).items == [stale])
+        #expect(try await client.recentSearchTracks(excluding: []) == [stale])
     }
 
     @Test func expiredAuthorizationClearsAllSearchIndices() async throws {
@@ -362,12 +414,9 @@ struct ListeningDirectionsTests {
         try await client.enableSearchCache(at: url)
         let recent = try await client.recentSearchTracks(excluding: [alternative.id])
         #expect(Set(recent.map(\.id)) == [anchor.id, soft.id, fast.id])
-        let search = DirectionSearch(anchor: anchor, filters: .init(), duration: .any, avoid: [], skip: [])
-        var linked: [DirectionMix] = []
-        _ = try await search.find([], local: [], open: true, using: client, allowNetwork: false) { linked = $0 }
-        #expect(Set(linked.compactMap(\.genre)) == ["ambient", "trance"])
-        #expect(linked.allSatisfy { $0.localOnly })
-        #expect(Set(linked.compactMap { $0.tracks.first?.id }) == [alternative.id, soft.id, fast.id])
+        #expect(Set(try await client.cachedGenres(for: anchor.id)) == ["ambient", "trance"])
+        #expect(Set(try await client.localTracks(#"genre:"trance""#).map(\.id)) == [anchor.id, fast.id, alternative.id])
+        #expect(try await client.localTracks(#"genre:"psytrance""#).isEmpty)
         #expect(await http.requests.isEmpty)
     }
 

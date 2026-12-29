@@ -1,6 +1,6 @@
 # Cadence
 
-With Spotify connected, **Explore** starts with your recent search results when available. Click a mood to hear the track beside it and explore from there. **New paths** gives you another set of choices. Click a previous cover in the top bar to go back without interrupting playback.
+With Spotify connected, **Explore** starts with your recent search results when available. Click a suggestion to play it and explore from there. The label above each title tells you what connects it to your selection. Hover over a sparkle to see whether Apple Intelligence picked the track or the artist. **New paths** gives you another set of choices. Click a previous cover in the top bar to go back without interrupting playback.
 
 Click a cover to play it. Click it again to pause. To browse without interrupting the music, click the title under a cover. Click the artist to hear more of their work. The **…** menu holds other versions, start times and the Spotify queue.
 
@@ -18,7 +18,7 @@ If you have your own file of the same recording, choose **… → Analyze my cop
 
 **More like this** follows artists, collaborators, titles and related styles. **Less like this** leaves those artists out of the current exploration without adding a Pass. Type `goto shoegaze` to start fresh. Use **⌘[** and **⌘]** to revisit recent selections without changing playback. Cadence keeps up to 16 steps in memory for this session.
 
-On macOS 26 or later, **On device** means [Apple Intelligence](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) interprets your words locally. Try `nouveautés black metal`, `show my most played tracks` or `tag la sélection Voyage`. Review changes to your library before applying them. For mood suggestions, the model uses your words, styles you choose and genre hints from [Wikidata](https://www.wikidata.org/wiki/Wikidata:WikiProject_Music) (CC0). Cadence looks up those hints on your Mac and keeps Spotify metadata out of the model. **Basic** uses built-in search rules when the model is unavailable. You can still use `+ jazz` to blend in a style, `goto` to jump, and ⌘K to find actions by name.
+On macOS 26 or later, **On device** means [Apple Intelligence](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) interprets your words locally. Try `nouveautés black metal`, `show my most played tracks` or `tag la sélection Voyage`. Review changes to your library before applying them. For suggestions, Cadence looks up the selected track, artists and styles in an offline index from [Wikidata](https://www.wikidata.org/wiki/Wikidata:WikiProject_Music) (CC0). The model can also use your labels, tags, notes and sound profiles from your own files. When the index has no match, Cadence can fall back to your search words. Spotify metadata stays out of the model. **Basic** uses built-in search rules when the model is unavailable. You can still use `+ jazz` to blend in a style, `goto` to jump, and ⌘K to find actions by name.
 
 Choose **Search as words** if Cadence mistakes a title for a genre. **Filters** lets you narrow the search by artist, title, album, year range or ISRC. Choose **Extended** or **Remix** to look for that word in track titles.
 
@@ -113,7 +113,7 @@ A 403 can indicate account, source or device restrictions. For a 429, Cadence ob
 
 **Library → Back Up Library** saves pasted links, their edits, tag groups, rules and local pins as JSON. **Restore Library** previews the replacement counts. Restore replaces the current library in one transaction. Undo and redo work within the current session. A newer unsupported database or rule format opens read-only with **Export Database Copy** for recovery.
 
-Track searches have no per-result expiry or scheduled refresh. Cadence clears the temporary cache when Spotify authorization expires or is revoked. A track found in two genres links them in Explore. The cache contains no audio and macOS may reclaim the space. Empty it in **Settings → Library → Clear Search Cache**.
+Track searches have no per-result expiry or scheduled refresh. Cadence clears the temporary cache when Spotify authorization expires or is revoked. Explore checks suggestions directly with Spotify. These automatic searches stay out of your search cache. The cache contains no audio and macOS may reclaim the space. Empty it in **Settings → Library → Clear Search Cache**.
 
 **Disconnect Spotify** removes the credential, account binding, cache, Spotify pins and entries added only through Spotify, including edits on those entries. Backups also exclude these entries. To keep one independently, paste its link before backing up or disconnecting. **Erase Local Data** clears the personal library and search cache and leaves authorization in Keychain. Both actions clear undo history, moments and sound profiles. Backups exclude moments and sound profiles. The personal and demo libraries live in `~/Library/Application Support/Cadence/`.
 

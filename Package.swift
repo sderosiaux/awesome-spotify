@@ -13,7 +13,7 @@ let package = Package(
         .target(name: "Storage", dependencies: ["Domain", .product(name: "GRDB", package: "GRDB.swift")]),
         .target(
             name: "Spotify", dependencies: ["Domain", .product(name: "GRDB", package: "GRDB.swift")],
-            resources: [.copy("ArtistStyles.json")]),
+            resources: [.copy("ArtistStyles.json"), .copy("MusicNames.sqlite")]),
         .target(name: "Fixtures", dependencies: ["Domain", "Spotify"]),
         .testTarget(name: "DomainTests", dependencies: ["Domain"]),
         .testTarget(name: "StorageTests", dependencies: ["Storage", "Domain", .product(name: "GRDB", package: "GRDB.swift")]),

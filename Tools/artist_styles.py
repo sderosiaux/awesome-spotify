@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,9 @@ def rows(name, query):
             "-H", "Accept: text/csv", "--data-urlencode", "query=" + query,
             "https://query.wikidata.org/sparql",
         ])
+        # The query service can return a timeout as an HTTP 200 followed by a partial CSV.
+        if not data.endswith(b"\n") or (b"Exception" in data and b"org.eclipse.jetty" in data):
+            raise RuntimeError(f"Query failed before the end of {name}")
         path.write_bytes(data)
     return csv.DictReader(io.StringIO(path.read_text()))
 
@@ -52,3 +56,41 @@ if not index:
 out = ROOT / "Sources" / "Spotify" / "ArtistStyles.json"
 out.write_text(json.dumps(index, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n")
 print(len(index), "artists,", len(set(v for values in index.values() for v in values)), "styles")
+
+
+# Independent names for the local model. Read only the requested rows at runtime.
+def names(prop):
+    available = collections.defaultdict(set)
+    partitions = ["01", "23", "4", "5", "6", "7"] if prop == "P1902" else [""]
+    for prefix in partitions:
+        query = f'SELECT ?id ?name WHERE {{ ?item wdt:{prop} ?id; rdfs:label ?name. FILTER(LANG(?name)="en") }}'
+        if prefix:
+            query = f"""
+                SELECT ?id ?name WITH {{
+                  SELECT ?item ?id WHERE {{ ?item wdt:{prop} ?id. FILTER(REGEX(?id, "^[{prefix}]")) }}
+                }} AS %ids WHERE {{
+                  INCLUDE %ids
+                  ?item rdfs:label ?name. FILTER(LANG(?name)="en")
+                }}
+            """
+        batch = rows(f"{prop}-{prefix or 'all'}.csv", query)
+        for row in batch:
+            name = " ".join(row["name"].split())
+            if re.fullmatch(r"[a-zA-Z0-9]{22}", row["id"]) and 0 < len(name) <= 120:
+                available[row["id"]].add(name)
+    if not available:
+        raise RuntimeError(f"No labels for {prop}")
+    return [(key, next(iter(values))) for key, values in sorted(available.items()) if len(values) == 1]
+
+
+temp = CACHE / "MusicNames.sqlite"
+temp.unlink(missing_ok=True)
+with sqlite3.connect(temp) as db:
+    for table, prop in [("artists", "P1902"), ("tracks", "P2207")]:
+        pairs = names(prop)
+        db.execute(f"CREATE TABLE {table} (id TEXT PRIMARY KEY, name TEXT NOT NULL) WITHOUT ROWID")
+        db.executemany(f"INSERT INTO {table} VALUES (?,?)", pairs)
+        print(len(pairs), table, flush=True)
+db.execute("VACUUM")
+db.close()
+temp.replace(out.with_name("MusicNames.sqlite"))

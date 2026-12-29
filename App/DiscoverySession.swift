@@ -20,7 +20,6 @@ struct DiscoveryPage: Identifiable {
     var issue: String?
     var deck: ListeningDeck?
     var colorIndex: Int?
-    var localOnly = false
 }
 
 @Observable @MainActor
@@ -31,7 +30,6 @@ final class DiscoverySession {
     private(set) var loading = false
     var home: [TrackInfo] = []
     var homeIssue: String?
-    var homeFromCache = false
     var ready = false
     var deck: ListeningDeck?
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -124,22 +122,12 @@ final class DiscoverySession {
                         .compactMapValues { $0 }
                     model.spotify.cache(current.tracks)
                 }
-                let skip = Set(hidden).union(anchor.map { [$0.id] } ?? [])
-                for (index, lane) in route.lanes.enumerated() {
-                    batches[index] = try await client.localTracks(lane.query, duration: page.duration, excluding: skip, avoiding: route.avoid)
-                }
-                try Task.checkCancellation()
-                if batches.contains(where: { !$0.isEmpty }) {
-                    current.localOnly = true
-                    publish()
-                    return
-                }
                 // Limit one turn to two passes, including sparse results after duration filtering.
                 for pass in 0..<2 {
                     for (index, lane) in route.lanes.enumerated() {
                         guard let position = cursors[index] else { continue }
                         try Task.checkCancellation()
-                        let response = try await client.search(lane.query, offset: position)
+                        let response = try await client.fetchTrackPage(lane.query, offset: position)
                         try Task.checkCancellation()
                         batches[index] += response.items
                         cursors[index] = response.nextOffset
@@ -198,7 +186,6 @@ extension Workspace {
             page.tracks = exploreHome ? trail.home : songs.prefix(60).compactMap(\.info)
             if source == .search {
                 if let phrase = spotify.search.modelInput { page.prompts = [phrase] }
-                page.localOnly = exploreHome ? trail.homeFromCache : spotify.searchResults?.localOnly == true
                 page.genre = spotify.searchResults?.detectedGenre
                 page.duration = spotify.search.effectiveDuration
                 page.filters = spotify.search.filters
@@ -225,7 +212,7 @@ extension Workspace {
         let page = DiscoveryPage(
             title: origin.title, tracks: origin.tracks, focus: track.id, reasons: origin.reasons,
             origins: origin.origins, prompts: origin.prompts, genre: origin.genre, avoid: origin.avoid,
-            filters: origin.filters, colorIndex: origin.colorIndex, localOnly: origin.localOnly)
+            filters: origin.filters, colorIndex: origin.colorIndex)
         trail.visit(page, leaving: origin)
         stage = .discovery
     }
@@ -234,8 +221,8 @@ extension Workspace {
         guard let track = mix.tracks.first, let origin = listeningPage(focus: anchor) else { return }
         let page = DiscoveryPage(
             title: mix.title + " · " + mix.detail, tracks: mix.tracks, focus: track.id,
-            prompts: mix.genre.map { [$0] } ?? [], genre: mix.genre, avoid: origin.avoid,
-            duration: origin.duration, filters: origin.filters, colorIndex: colorIndex, localOnly: mix.localOnly)
+            prompts: mix.genre.map { [$0] } ?? origin.prompts, genre: mix.genre ?? origin.genre, avoid: origin.avoid,
+            duration: origin.duration, filters: origin.filters, colorIndex: colorIndex)
         trail.visit(page, leaving: origin)
         spotify.cache(mix.tracks)
         stage = .discovery
@@ -248,9 +235,9 @@ extension Workspace {
 
     func steer(_ turn: MusicTurn, from track: TrackInfo? = nil) {
         guard spotify.connected, var page = listeningPage(focus: track) else { return }
-        if page.genre == nil, let basis = page.deck?.basis {
+        if let basis = page.deck?.basis, basis != page.genre {
             page.genre = basis
-            if page.prompts.isEmpty { page.prompts = [basis] }
+            page.prompts = [basis]
         }
         let anchor = track ?? page.tracks.first { $0.id == page.focus } ?? page.tracks.first
         stage = .discovery

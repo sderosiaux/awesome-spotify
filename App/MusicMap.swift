@@ -44,8 +44,8 @@ struct MusicMap: View {
     }
     private var heading: String {
         if model.demo { return "Follow a mood" }
-        if let basis = deck?.basis { return "Paths from \(basis)" }
-        return deck?.loading == false ? "Free exploration" : "Finding music…"
+        if let artist = track.primaryArtist { return "From \(artist)" }
+        return "Where to next?"
     }
     private var status: String {
         if current { return playing ? "Now playing" : "Paused" }
@@ -71,7 +71,7 @@ struct MusicMap: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
                     Text(heading).font(.headline).foregroundStyle(Ink.quiet).lineLimit(1)
-                        .help("Suggestions follow musical styles. Click a cover to play and explore that sound.")
+                        .help("Click a suggestion to play it and explore from there.")
                     Spacer(minLength: 0)
                     if pending {
                         ProgressView().controlSize(.small).accessibilityLabel("Finding directions")
@@ -232,7 +232,19 @@ private struct PathButton: View {
     let action: () -> Void
 
     private var size: CGFloat { height - 16 }
-    private var subtitle: String { track.title + "  ·  " + track.artist }
+    private var connection: String {
+        if model.demo { return mix.title }
+        if mix.source == .catalog { return mix.title }
+        return mix.detail + " · " + mix.title
+    }
+
+    private var explanation: String {
+        switch mix.source {
+        case .catalog: return mix.title + " · " + mix.detail
+        case .suggestedSong: return "Apple Intelligence suggested this track. Found on Spotify."
+        case .suggestedArtist: return "Apple Intelligence suggested the artist. Spotify Search found this track."
+        }
+    }
 
     var body: some View {
         Button(action: action) {
@@ -240,14 +252,17 @@ private struct PathButton: View {
                 Sleeve(browser: model.spotify, track: track, size: size)
                     .shadow(color: Ink.shadow.opacity(hover ? 0.85 : 0.5), radius: hover ? 7 : 4, y: 3)
                 VStack(alignment: .leading, spacing: compact ? 2 : 4) {
-                    Text(mix.detail.uppercased()).font(Ink.mapLabel).tracking(1.25).foregroundStyle(color.text)
-                    Text(mix.title).font(Ink.moodFont(small: compact)).tracking(-0.5)
+                    HStack(spacing: 4) {
+                        if mix.source != .catalog { Image(systemName: "sparkles") }
+                        Text(connection.uppercased()).tracking(0.9)
+                    }.font(Ink.mapLabel).foregroundStyle(color.text)
+                    Text(track.title).font(Ink.moodFont(small: compact)).tracking(-0.5)
                         .foregroundStyle(hover ? color.text : Ink.type).minimumScaleFactor(0.8)
                     HStack(spacing: 5) {
-                        Text(track.title).layoutPriority(1)
-                        if !track.artist.isEmpty {
+                        Text(track.artist)
+                        if let duration = track.durationText {
                             Text("·").accessibilityHidden(true)
-                            Text(track.artist).layoutPriority(1)
+                            Text(duration).monospacedDigit().fixedSize()
                         }
                     }.font(Ink.mapDetail).foregroundStyle(Ink.quiet)
                 }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
@@ -262,8 +277,8 @@ private struct PathButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Play \(subtitle)\nExplore \(mix.detail)")
-        .accessibilityLabel("Play \(track.title) by \(track.artist) and explore \(mix.title), \(mix.detail)")
+        .help("Play \(track.title) by \(track.artist)\n\(explanation)")
+        .accessibilityLabel("Play \(track.title) by \(track.artist). \(connection). \(explanation)")
         .contextMenu {
             ForEach(Reaction.allCases, id: \.self) { reaction in
                 Button(reaction.verb, systemImage: reaction.icon) {

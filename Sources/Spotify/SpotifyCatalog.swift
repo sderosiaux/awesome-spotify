@@ -70,7 +70,7 @@ struct TrackDTO: Decodable {
             id: trackID, title: name, artist: artists?.map(\.name).joined(separator: ", ") ?? "",
             artwork: artwork?.first, thumbnail: artwork?.last, album: album?.name,
             releaseYear: year, durationMS: durationMs, trackNumber: trackNumber, explicit: explicit,
-            credits: artists ?? [], isrc: externalIds?.isrc)
+            credits: artists ?? [], isrc: externalIds?.isrc, albumID: album?.id)
     }
 
     func listed(addedAt: String?) -> TrackInfo? {
@@ -177,7 +177,8 @@ extension SpotifyClient {
         try await trackPage(query, offset: offset, refresh: false)
     }
 
-    func fetchTrackPage(_ query: String, offset: Int) async throws -> SpotifyPage<TrackInfo> {
+    /// Automatic discovery searches shouldn't read or populate the listener's search history.
+    public func fetchTrackPage(_ query: String, offset: Int = 0) async throws -> SpotifyPage<TrackInfo> {
         let data = try await searchData(query, type: "track", offset: offset)
         return try data.spotifyDecoded(SearchDTO.self).tracks.map(\.track, at: offset, through: 990)
     }
@@ -233,6 +234,7 @@ extension SpotifyClient {
                 // An appearance can be one credit on a large compilation. Never substitute its opener.
                 if let artist, !track.credits.contains(where: { $0.id == artist.id }) { return nil }
                 track.album = album.name
+                track.albumID = album.id
                 track.artwork = album.artwork
                 track.thumbnail = album.thumbnail
                 track.releaseYear = album.year

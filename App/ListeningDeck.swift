@@ -1,6 +1,7 @@
 import Domain
 import Observation
 import Spotify
+import Storage
 import SwiftUI
 
 /// Keep the choices alongside a history entry. Rewinding should never re-roll the music.
@@ -40,21 +41,22 @@ final class ListeningDeck {
         }
         do {
             // Rapid arrow-key browsing should not launch model or catalog work for each intermediate cover.
-            let localOnly = page.localOnly && !shuffle
-            if !shuffle && !localOnly { try await Task.sleep(for: .milliseconds(250)) }
-            let hints = await ArtistStyles.hints(for: track.credits)
+            if !shuffle { try await Task.sleep(for: .milliseconds(250)) }
+            let mark = model.moments.firstLove(on: track.id)
+            let position = model.player.state.track?.id == track.id ? model.player.positionMS : nil
+            let seconds = position.map { Double($0) / 1000 } ?? mark?.point.seconds ?? 0
+            let song = model.song(for: track)
+            let notes = [song.entry.label, mark?.note ?? ""] + song.tags.map(\.name)
+            let profile = try? await model.moments.store?.profile(for: track.id)
             try Task.checkCancellation()
-            let style = page.genre ?? hints.first
-            basis = style
-            let words: [String]
-            if let style, page.genre == nil || page.prompts.isEmpty {
-                words = [style]
-            } else {
-                words = page.prompts
-            }
-            let ideas =
-                localOnly ? [] : try await ListeningDirection.suggest(from: words, variation: attempt.isMultiple(of: 2))
+            let sound = [profile?.description(at: seconds), profile?.bpm.map { "\(Int($0.rounded())) BPM" }]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+            let seed = await RecommendationSeed.lookup(
+                id: track.id, credits: track.credits, notes: notes, sound: sound.isEmpty ? nil : sound,
+                intent: page.prompts.isEmpty ? nil : page.prompts.joined(separator: " → "), genre: page.genre)
             try Task.checkCancellation()
+            guard attempt == request, model.spotify === browser else { return }
+            basis = seed.styles.first ?? page.genre
             var skip = Set(model.trail.previous.compactMap(\.focus))
             skip.formUnion(
                 model.library.entries.compactMap {
@@ -63,11 +65,7 @@ final class ListeningDeck {
             if shuffle { skip.formUnion(visible(in: model).compactMap { $0.tracks.first?.id }) }
             let search = DirectionSearch(
                 anchor: track, filters: page.filters, duration: page.duration, avoid: page.avoid, skip: skip)
-            let local = page.genre.map { [$0] } ?? hints
-            let received = try await search.find(
-                ideas, local: local, open: words.isEmpty, using: browser.client, allowNetwork: !localOnly,
-                fillMissing: shuffle
-            ) {
+            let received = try await search.find(from: seed, using: browser.client, variation: shuffle) {
                 [weak self] found in
                 guard !Task.isCancelled, let self, self.attempt == request,
                     model.spotify === browser, browser.connected
@@ -75,9 +73,9 @@ final class ListeningDeck {
                 self.mixes = found
             }
             try Task.checkCancellation()
-            if !received && localOnly {
-                issue = "No more local matches. Choose New paths to search Spotify."
-            } else if !received {
+            guard request == attempt, model.spotify === browser else { return }
+            if !received {
+                mixes = []
                 issue =
                     page.duration == .any
                     ? "No fresh matches. Try another starting track or change your filters."
@@ -95,7 +93,6 @@ extension DiscoverySession {
         let browser = model.spotify
         guard browser.connected, !model.demo, reload || !ready else { return }
         homeIssue = nil
-        homeFromCache = false
         let entries = model.library.entries.reversed().filter { $0.reaction != .pass && !$0.isSnoozed(at: model.now) }
         let ids = Array(
             (entries.filter { $0.reaction == .love } + entries.filter { $0.reaction != .love })
@@ -134,10 +131,9 @@ extension DiscoverySession {
                     $0.reaction == .pass || $0.isSnoozed(at: model.now) ? $0.trackID : nil
                 }
                 saved = try await browser.client.recentSearchTracks(excluding: Set(hidden))
-                homeFromCache = !saved.isEmpty
             }
             try await showTracks()
-            if homeFromCache && !home.isEmpty {
+            if !saved.isEmpty && !home.isEmpty {
                 browser.cache(home)
                 ready = true
                 return
@@ -161,7 +157,7 @@ extension DiscoverySession {
             }
             if home.isEmpty {
                 let year = Calendar(identifier: .gregorian).component(.year, from: Date())
-                let response = try await browser.client.search("year:\(year)")
+                let response = try await browser.client.fetchTrackPage("year:\(year)")
                 try Task.checkCancellation()
                 saved = response.items
                 try await showTracks()

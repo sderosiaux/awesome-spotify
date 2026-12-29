@@ -328,8 +328,7 @@ final class MomentSession {
             }
 
             let hints = await ArtistStyles.hints(for: anchor.credits)
-            let genres = try await client.cachedGenres(for: anchor.id)
-            let basis = focus.style ?? genres.first ?? hints.first
+            let basis = hints.first ?? focus.style
             // Notes stay local. Only a chosen or inferred musical quality can shape a catalog query.
             let cue = loved?.direction.request ?? ""
             let change = query.modelInput ?? (focus.direction == .similar ? cue : focus.direction.request)
@@ -347,8 +346,7 @@ final class MomentSession {
                 turn: turn, anchor: anchor, suggested: suggestion, baseGenre: basis,
                 avoid: [], skip: skip, duration: duration)
             let candidates = try await catalog(
-                route, duration: duration, rules: model.pickRules,
-                excluding: skip, offerReplay: change.isEmpty, using: client, version: version)
+                route, rules: model.pickRules, duration: duration, offerReplay: change.isEmpty, using: client, version: version)
             try Task.checkCancellation()
             guard version == request else { return }
             choices += candidates.prefix(4 - choices.count)
@@ -361,7 +359,7 @@ final class MomentSession {
     }
 
     private func catalog(
-        _ route: MusicRoute, duration: DurationFilter, rules: PickRules, excluding skip: Set<TrackID>,
+        _ route: MusicRoute, rules: PickRules, duration: DurationFilter,
         offerReplay: Bool, using client: SpotifyClient, version: Int
     ) async throws -> [MomentChoice] {
         var batches = [[TrackInfo]](repeating: [], count: route.lanes.count)
@@ -390,20 +388,13 @@ final class MomentSession {
             return result
         }
 
-        for (i, lane) in route.lanes.enumerated() {
-            batches[i] = try await client.localTracks(lane.query, duration: duration, excluding: skip)
-        }
-        try Task.checkCancellation()
-        let local = collect()
-        if !local.isEmpty || (!choices.isEmpty && previousChoices.isEmpty) { return local }
-
         // Interleave different routes before filling the view. Continue sparse duration searches on New paths.
         var result: [MomentChoice] = []
         for _ in 0..<2 {
             for (i, lane) in route.lanes.enumerated() {
                 try Task.checkCancellation()
                 if let last = pages[lane.query], last.nextOffset == nil { continue }
-                let response = try await client.search(lane.query, offset: pages[lane.query]?.nextOffset ?? 0)
+                let response = try await client.fetchTrackPage(lane.query, offset: pages[lane.query]?.nextOffset ?? 0)
                 try Task.checkCancellation()
                 guard version == request else { throw CancellationError() }
                 pages[lane.query] = response
