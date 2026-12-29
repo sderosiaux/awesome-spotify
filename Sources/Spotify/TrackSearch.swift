@@ -84,7 +84,13 @@ public struct TrackFilters: Equatable, Sendable {
 
 public struct TrackSearch: Equatable, Sendable {
     public var text: String {
-        didSet { if text != oldValue { interpretation = nil } }
+        didSet {
+            if text != oldValue {
+                interpretation = nil
+                popularityIntent = PopularityIntent(text)
+                preferredOrder = nil
+            }
+        }
     }
     public var genre: String {
         didSet { if genre != oldValue { interpretation = nil } }
@@ -93,16 +99,24 @@ public struct TrackSearch: Equatable, Sendable {
     public var duration: DurationFilter
     public var filters: TrackFilters
     private var interpretation: MusicInterpretation?
+    private var popularityIntent: PopularityIntent?
+    public var preferredOrder: PopularityOrder?
+    public var popularityOrder: PopularityOrder {
+        preferredOrder ?? (asKeywords ? nil : popularityIntent?.order) ?? .relevance
+    }
+    private var lookupText: String { asKeywords ? text : popularityIntent?.music ?? text }
 
     public init(text: String = "", genre: String = "", duration: DurationFilter = .any, filters: TrackFilters = .init())
     {
         self.text = text
+        popularityIntent = PopularityIntent(text)
         self.genre = genre
         self.duration = duration
         self.filters = filters
     }
 
     private var trailingTime: (phrase: String, seconds: Int)? {
+        let text = lookupText
         guard genre.isEmpty, text.count <= 250,
             let time = text.firstMatch(of: #/(?i)\s+([0-9]{1,3}(?::[0-5][0-9])?)\s*min(?:ute)?s?\s*$/#),
             let seconds = DurationFilter.parse(String(time.1))
@@ -112,7 +126,7 @@ public struct TrackSearch: Equatable, Sendable {
 
     /// Only a free-form phrase reaches the model. Explicit Spotify syntax, filters and durations bypass it.
     public var modelInput: String? {
-        let phrase = (trailingTime?.phrase ?? text).cleanedName
+        let phrase = (trailingTime?.phrase ?? lookupText).cleanedName
         guard !asKeywords, genre.isEmpty, (2...250).contains(phrase.count),
             !phrase.contains(":"), !phrase.contains("\""), phrase.contains(where: \.isLetter)
         else { return nil }
@@ -131,7 +145,7 @@ public struct TrackSearch: Equatable, Sendable {
         try Task.checkCancellation()
         if let readings = plan.readings {
             if readings.first?.genre.isEmpty == true {
-                plan.readings = [MusicQuery(text: text.cleanedName, genre: "")]
+                plan.readings = [MusicQuery(text: lookupText.cleanedName, genre: "")]
             } else {
                 let valid = readings.filter { query(for: $0).count <= 250 }
                 plan =
@@ -155,7 +169,11 @@ public struct TrackSearch: Equatable, Sendable {
     }
 
     public mutating func setDuration(_ value: DurationFilter) {
-        if let inlineTime { text = inlineTime.phrase }
+        if let inlineTime {
+            let order = popularityOrder
+            text = inlineTime.phrase
+            preferredOrder = order == .relevance ? nil : order
+        }
         duration = value
     }
 
@@ -163,11 +181,11 @@ public struct TrackSearch: Equatable, Sendable {
         if !genre.isEmpty || asKeywords {
             return [
                 MusicQuery(
-                    text: (inlineTime?.phrase ?? text).trimmingCharacters(in: .whitespacesAndNewlines),
+                    text: (inlineTime?.phrase ?? lookupText).trimmingCharacters(in: .whitespacesAndNewlines),
                     genre: TrackFilters.phrase(genre))
             ]
         }
-        return interpretation?.readings ?? MusicQuery.readings(of: inlineTime?.phrase ?? text)
+        return interpretation?.readings ?? MusicQuery.readings(of: inlineTime?.phrase ?? lookupText)
     }
 
     public var isEmpty: Bool { query.isEmpty }

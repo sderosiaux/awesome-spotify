@@ -23,6 +23,7 @@ public struct DiscoverySearch: Sendable {
     private let paged: Bool
     private let canAskAgain: Bool
     private let genre: String?
+    private let order: PopularityOrder
 
     init?(request: TrackSearch, hidden: Set<TrackID>, refresh: Bool) {
         guard request.canExplore, let words = request.modelInput, request.validationIssue == nil,
@@ -30,6 +31,7 @@ public struct DiscoverySearch: Sendable {
         else { return nil }
         self.words = words
         self.genre = genre
+        order = request.popularityOrder
         anchor = nil
         duration = request.effectiveDuration
         fields = request.filters.normalized
@@ -58,13 +60,14 @@ public struct DiscoverySearch: Sendable {
 
     public init?(
         route: MusicRoute, prompts: [String], anchor: TrackInfo?, keeping genre: String?, duration: DurationFilter,
-        filters: TrackFilters, skip: Set<TrackID>, interpreted: Bool
+        filters: TrackFilters, skip: Set<TrackID>, interpreted: Bool, order: PopularityOrder = .relevance
     ) {
         guard !route.lanes.isEmpty else { return nil }
         self.words = prompts.suffix(3).joined(separator: " → ")
         self.lanes = route.lanes
         self.anchor = anchor
         self.genre = genre
+        self.order = order
         self.duration = duration
         fields = filters.normalized
         avoid = route.avoid
@@ -115,8 +118,9 @@ public struct DiscoverySearch: Sendable {
         client: SpotifyClient, sound: SoundLibrary, interpreter: MusicInterpreter, rules: PickRules,
         progress: @Sendable (DiscoveryBatch) async -> Void
     ) async throws -> DiscoveryBatch {
+        let reference = try? await sound.reference(genre: genre, duration: duration, filters: fields)
         var batch = try await run(
-            client: client, rules: rules,
+            client: client, rules: rules, reference: reference,
             lookup: { seed in
                 try await sound.find(from: seed, duration: duration, filters: fields, avoid: avoid, skip: skip)
             },
@@ -133,12 +137,13 @@ public struct DiscoverySearch: Sendable {
     }
 
     func run(
-        client: SpotifyClient, rules: PickRules,
+        client: SpotifyClient, rules: PickRules, reference: PopularityDistribution? = nil,
         lookup: @Sendable (TrackInfo) async throws -> SoundNeighbors?,
         reconsider: @Sendable (DiscoveryProblem) async throws -> [MusicQuery],
         progress: @Sendable (DiscoveryBatch) async -> Void
     ) async throws -> DiscoveryBatch {
-        var mix = DiscoveryMix(genres: lanes.compactMap(\.genre), rules: rules, anchor: anchor)
+        var mix = DiscoveryMix(
+            genres: lanes.compactMap(\.genre), rules: rules, anchor: anchor, order: order, reference: reference)
         var tried = Set<String>()
         var recordings = RecordingSet()
         var artists = Set<String>()

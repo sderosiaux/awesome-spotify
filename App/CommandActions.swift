@@ -50,6 +50,24 @@ extension Workspace {
         }
         switch command.action {
         case .style, .name, .unsupported: return nil
+        case .popular, .obscure:
+            let order: PopularityOrder = command.action == .popular ? .popular : .rare
+            guard sound.popularityReady else { return unavailable("Prepare Embeat in Settings → Sound") }
+            if !term.isEmpty {
+                guard spotify.connected else { return unavailable("Connect Spotify to search") }
+                return CommandChoice(title: "\(order.title) · \(term)", symbol: "arrow.up.arrow.down") { [self] in
+                    var query = TrackSearch(text: term)
+                    query.preferredOrder = order
+                    searchSpotify(query)
+                }
+            }
+            let hasTracks = exploring ? !trail.current.tracks.isEmpty : exploreHome ? !trail.home.isEmpty : !songs.isEmpty
+            guard exploring || stage == .library, hasTracks else {
+                return unavailable("Add a style to search, or open a list of tracks first")
+            }
+            return CommandChoice(title: order.title, symbol: "arrow.up.arrow.down", detail: "Sort these tracks") { [self] in
+                orderByPopularity(order)
+            }
         case .closer, .away, .blend, .twist:
             guard spotify.connected else { return unavailable("Connect Spotify to explore") }
             let turn: MusicTurn

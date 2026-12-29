@@ -28,7 +28,7 @@ for arch in $ARCHS; do
         -sdk "$SDKROOT" -target "$arch-apple-macos$MACOSX_DEPLOYMENT_TARGET" \
         -Xcc -DACCELERATE_NEW_LAPACK -I "$work" -L "$work" \
         -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-        Sources/Spotify/SoundArchive.swift Tools/Embeat/*.swift -o "$work/helper-$arch"
+        Sources/Spotify/{SoundArchive,PopularityIndex}.swift Tools/Embeat/*.swift -o "$work/helper-$arch"
     binaries+=("$work/helper-$arch")
     libs+=("$work/libduckdb-$arch.dylib")
 done

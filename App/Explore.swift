@@ -99,7 +99,8 @@ extension Workspace {
         let entry = entry(for: track) ?? Entry(trackID: track.id, provenance: .provider)
         return Song(
             entry: entry, info: track, tags: library.tags.filter { entry.tagIDs.contains($0.id) },
-            snoozed: entry.isSnoozed(at: now), plays: library.playCounts?[track.id], dateAdded: nil)
+            snoozed: entry.isSnoozed(at: now), plays: library.playCounts?[track.id], dateAdded: nil,
+            popularity: ratings[track.id])
     }
 
     func canKeep(_ entry: Entry) -> Bool {

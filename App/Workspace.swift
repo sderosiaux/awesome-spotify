@@ -41,6 +41,7 @@ struct Song: Identifiable, Sendable {
     let snoozed: Bool
     let plays: Int?
     let dateAdded: Date?
+    var popularity: TrackPopularity?
     var id: UUID { entry.id }
     var title: String { entry.label.isEmpty ? info?.title ?? entry.linkTitle : entry.label }
     var artist: String { info?.artist ?? "" }
@@ -51,7 +52,7 @@ extension Entry {
 }
 
 struct ColumnSort: SortComparator, Codable {
-    enum Field: String, Codable { case title, artist, album, year, number, duration, plays, added, expires }
+    enum Field: String, Codable { case title, artist, album, year, number, duration, plays, popularity, added, expires }
     let field: Field
     var order: SortOrder = .forward
     func compare(_ lhs: Song, _ rhs: Song) -> ComparisonResult {
@@ -73,6 +74,7 @@ struct ColumnSort: SortComparator, Codable {
         case .number: return compare(lhs.info?.trackNumber, rhs.info?.trackNumber)
         case .duration: return compare(lhs.info?.durationMS, rhs.info?.durationMS)
         case .plays: return compare(lhs.plays, rhs.plays)
+        case .popularity: return compare(lhs.popularity?.score, rhs.popularity?.score)
         case .added: return compare(lhs.dateAdded, rhs.dateAdded)
         case .expires: return compare(lhs.entry.snoozedUntil, rhs.entry.snoozedUntil)
         }
@@ -86,6 +88,7 @@ final class Workspace {
     private(set) var loading = false
     private(set) var now = Date()
     private(set) var songs: [Song] = []
+    private(set) var ratings: [TrackID: TrackPopularity] = [:]
     private(set) var store: LibraryStore?
     private(set) var source: Source = .all
     var tableMode = false {
@@ -143,7 +146,8 @@ final class Workspace {
     var sort: [ColumnSort] = [] {
         didSet {
             guard oldValue != sort else { return }
-            defaults.set(try? JSONEncoder().encode(sort), forKey: sortKey)
+            let saved = source == .search && sort.first?.field == .popularity ? [] : sort
+            defaults.set(try? JSONEncoder().encode(saved), forKey: sortKey)
             refresh()
         }
     }
@@ -365,7 +369,8 @@ final class Workspace {
                 entry: entry, info: details,
                 tags: entry.tagIDs.compactMap { tags[$0] }.sorted { $0.name < $1.name },
                 snoozed: entry.isSnoozed(at: now), plays: library.playCounts?[entry.trackID],
-                dateAdded: source.isProviderSource ? details?.sourceAddedAt : entry.addedAt)
+                dateAdded: source.isProviderSource ? details?.sourceAddedAt : entry.addedAt,
+                popularity: ratings[entry.trackID])
             return query.isEmpty || row.title.localizedCaseInsensitiveContains(query)
                 || row.artist.localizedCaseInsensitiveContains(query)
                 || row.info?.album?.localizedCaseInsensitiveContains(query) == true ? row : nil
@@ -373,6 +378,65 @@ final class Workspace {
         if !sort.isEmpty { rows.sort(using: sort) }
         selection.formIntersection(rows.map(\.id))
         songs = rows
+    }
+
+    var popularityOrder: PopularityOrder {
+        if exploring { return trail.current.order }
+        guard sort.first?.field == .popularity else { return .relevance }
+        return sort.first?.order == .reverse ? .popular : .rare
+    }
+
+    func orderByPopularity(_ value: PopularityOrder) {
+        if exploring {
+            trail.setOrder(value)
+        } else {
+            sort = value == .relevance ? [] : [ColumnSort(field: .popularity, order: value == .popular ? .reverse : .forward)]
+        }
+    }
+
+    struct RatingRequest: Equatable {
+        var tracks: [TrackID: TrackInfo?]
+        var genre: String?
+        var duration: DurationFilter = .any
+        var filters = TrackFilters()
+        var scores: [TrackID: Int] = [:]
+    }
+
+    // Use the underlying set instead of display order. Reranking never starts another lookup.
+    var ratingRequest: RatingRequest? {
+        guard sound.popularityReady, !demo, stage == .library || exploring else { return nil }
+        if exploring {
+            let page = trail.current
+            return RatingRequest(
+                tracks: Dictionary(page.tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+                genre: page.genre, duration: page.duration, filters: page.filters,
+                scores: page.discovery?.sourceScores ?? [:])
+        }
+        if exploreHome {
+            return RatingRequest(tracks: Dictionary(trail.home.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+        }
+        guard source == .search || tableMode || popularityOrder != .relevance else { return nil }
+        var request = RatingRequest(
+            tracks: Dictionary(songs.map { ($0.entry.trackID, $0.info) }, uniquingKeysWith: { first, _ in first }))
+        if source == .search {
+            request.genre = spotify.searchResults?.detectedGenre
+            request.duration = spotify.search.effectiveDuration
+            request.filters = spotify.search.filters
+            request.scores = spotify.searchResults?.discovery?.sourceScores ?? [:]
+        }
+        return request
+    }
+
+    func loadRatings(_ request: RatingRequest?) async {
+        var result: [TrackID: TrackPopularity] = [:]
+        if let request, !request.tracks.isEmpty {
+            result = (try? await sound.ratings(
+                request.tracks, genre: request.genre, duration: request.duration, filters: request.filters,
+                sourceScores: request.scores)) ?? [:]
+        }
+        guard !Task.isCancelled, result != ratings else { return }
+        ratings = result
+        if stage == .library { refresh() }
     }
 
     func tick() {

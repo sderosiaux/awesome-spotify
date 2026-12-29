@@ -10,6 +10,7 @@ public struct DiscoveryBatch: Sendable {
     public internal(set) var soundMatches = 0
     public internal(set) var round = 1
     var vectors: [TrackID: [Float]] = [:]
+    public internal(set) var sourceScores: [TrackID: Int] = [:]
     var remaining: [TrackInfo] = []
     var nextOffset: Int?
     var examined = 0
@@ -64,6 +65,7 @@ struct DiscoveryMix {
         var sources = 1
         var isNeighbor = false
         var affinity: Float = 0
+        var popularity: Int?
     }
 
     var batch = DiscoveryBatch()
@@ -78,10 +80,17 @@ struct DiscoveryMix {
     private var hasOverlap = false
     private let genres: [String]
     private let rules: PickRules
+    private let popularityOrder: PopularityOrder
+    private let reference: PopularityDistribution?
 
-    init(genres: [String], rules: PickRules, anchor: TrackInfo?) {
+    init(
+        genres: [String], rules: PickRules, anchor: TrackInfo?,
+        order: PopularityOrder = .relevance, reference: PopularityDistribution? = nil
+    ) {
         self.genres = genres.filter { !$0.isEmpty }.map(\.nameKey)
         self.rules = rules
+        popularityOrder = order
+        self.reference = reference
         if let anchor { _ = published.insert(anchor) }
     }
 
@@ -125,10 +134,20 @@ struct DiscoveryMix {
             var choice = candidate
             if let vector = choice.vector, !references.isEmpty {
                 choice.affinity = references.reduce(Float.zero) { $0 + cosine(vector, $1.vector) } / Float(references.count)
+                // Within one scene and agreement tier, popularity may break a near tie.
+                // No penalty for a missing score or a track in the lower half of its scene.
+                if popularityOrder == .relevance, let score = choice.popularity, let reference {
+                    choice.affinity += Float(max(0, reference.percentile(score) - 0.5)) * 0.004
+                }
             }
             return choice
         }.sorted { a, b in
             if (a.genre != nil) != (b.genre != nil) { return a.genre != nil }
+            if popularityOrder != .relevance, a.popularity != b.popularity {
+                guard let left = a.popularity else { return false }
+                guard let right = b.popularity else { return true }
+                return popularityOrder == .popular ? left > right : left < right
+            }
             if a.sources != b.sources { return a.sources > b.sources }
             return a.affinity > b.affinity
         }
@@ -154,7 +173,7 @@ struct DiscoveryMix {
                 order.append(id)
                 pool[id] = Choice(
                     track: item.track, reason: "Close in sound to \(reference.track.title)", genre: shared,
-                    vector: item.vector, isNeighbor: true)
+                    vector: item.vector, isNeighbor: true, popularity: item.popularity)
             }
         }
         let candidates = order.compactMap { id -> Choice? in
@@ -208,6 +227,7 @@ struct DiscoveryMix {
             batch.reasons[track.id] = item.reason
             batch.origins[track.id] = item.genre
             if let vector = item.vector { batch.vectors[track.id] = vector }
+            batch.sourceScores[track.id] = item.popularity
             if item.isNeighbor { batch.soundMatches += 1 }
             artists.insert(artist(track))
         }

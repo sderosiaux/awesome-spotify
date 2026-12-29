@@ -48,6 +48,47 @@ struct SearchMethodBadge: View {
     }
 }
 
+extension PopularityOrder {
+    var title: String {
+        switch self {
+        case .relevance: "Relevance"
+        case .popular: "Most popular"
+        case .rare: "Less known"
+        }
+    }
+}
+
+extension TrackPopularity {
+    var label: String {
+        guard let percentile else { return "\(score)/100" }
+        let edge = max(1, Int(ceil(min(percentile, 1 - percentile) * 100)))
+        return percentile >= 0.5 ? "Top \(edge)%" : "Bottom \(edge)%"
+    }
+
+    var explanation: String {
+        let source = "Historical Spotify popularity saved by Embeat · \(score)/100. This is not a stream count."
+        guard let genre, let population else { return source }
+        return "\(label) among \(population.formatted()) \(genre) tracks matching the length and year filters. Genres come from artist tags. Ties share the middle rank. \(source)"
+    }
+}
+
+struct PopularityPicker: View {
+    let model: Workspace
+
+    var body: some View {
+        if model.sound.popularityReady {
+            Picker("Sort tracks", selection: Binding(get: { model.popularityOrder }, set: model.orderByPopularity)) {
+                ForEach(PopularityOrder.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden().pickerStyle(.menu).fixedSize()
+            .help("Historical Spotify popularity from Embeat. Unrated tracks stay at the end in either direction.")
+        } else if model.popularityOrder != .relevance {
+            Label(model.sound.busy ? "Preparing popularity…" : "Popularity needs Embeat", systemImage: "info.circle")
+                .font(.callout).foregroundStyle(Ink.quiet).help("Open Settings → Sound for local catalog status.")
+        }
+    }
+}
+
 struct CommandBar: View {
     let model: Workspace
     private var browser: SpotifyBrowser { model.spotify }
@@ -70,7 +111,8 @@ struct CommandBar: View {
             if tracks
                 && (browser.search.filters != TrackFilters()
                     || (!browser.interpreting && browser.searchResults?.interpretation != nil)
-                    || browser.search.asKeywords)
+                    || browser.search.asKeywords || model.popularityOrder != .relevance
+                    || (model.sound.popularityReady && !browser.results.isEmpty))
             {
                 activeFilters
             }
@@ -157,6 +199,9 @@ struct CommandBar: View {
     private var activeFilters: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 6) {
+                if !browser.results.isEmpty || model.popularityOrder != .relevance {
+                    PopularityPicker(model: model)
+                }
                 if !browser.interpreting, let state = browser.searchResults,
                     state.interpretation != nil || browser.search.asKeywords
                 {

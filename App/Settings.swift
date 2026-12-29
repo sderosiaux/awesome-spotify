@@ -112,7 +112,7 @@ struct CadenceSettings: View {
                             .fixedSize(horizontal: false, vertical: true)
                         if model.sound.busy {
                             Button("Pause preparation") { model.sound.pause() }
-                        } else if model.sound.ready {
+                        } else if model.sound.popularityReady {
                             Button("Show catalog in Finder") { NSWorkspace.shared.open(model.sound.directory) }
                         } else {
                             Button("Choose source folder…") { chooseSoundFiles() }

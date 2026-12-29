@@ -9,6 +9,7 @@ struct SoundRecord: Sendable {
     let energy: Int?
     let styles: [String]
     var vector: [Float] = []
+    var popularity: Int?
     var summary: String {
         [
             tempo > 0 ? "\(tempo) BPM" : nil,
@@ -92,6 +93,7 @@ public struct SoundNeighbors: Sendable {
 struct LocalCatalog {
     let sound: SoundIndex
     let database: DatabaseQueue
+    let popularity: PopularityIndex?
 
     init(_ root: URL) throws {
         let sound = try SoundIndex(root: root)
@@ -108,6 +110,9 @@ struct LocalCatalog {
         }
         self.sound = sound
         database = db
+        popularity = try? PopularityIndex(
+            at: root.appending(path: SoundArchive.indexFolder + "/" + PopularityIndex.filename),
+            rows: sound.archive.rows, trackHash: sound.archive.track_ids.sha256)
     }
 
     func resolve(_ track: TrackInfo) throws -> Int? {
@@ -162,7 +167,7 @@ struct LocalCatalog {
                     track: track, tempo: row["bpm"] ?? 0, energy: row["energy"],
                     styles: (styles ?? "").split(separator: ",").map { String($0).cleanedName }.filter {
                         !$0.isEmpty
-                    }, vector: sound.vector(at: i))
+                    }, vector: sound.vector(at: i), popularity: popularity?.score(at: i))
             }
             return ordinals.compactMap { result[$0] }
         }
@@ -178,10 +183,73 @@ actor SoundEngine {
     }
     // No votes, availability, user IDs or playback state are cached. Apply those anew on each visit.
     private var recent: [(Request, [SoundRecord])] = []
+    private struct Population: Equatable {
+        let genre: String
+        let duration: DurationFilter
+        let years: ClosedRange<Int>?
+    }
+    private var references: [(Population, PopularityDistribution?)] = []
+    var hasPopularity: Bool { catalog?.popularity != nil }
 
     func load(_ root: URL) throws {
         catalog = try LocalCatalog(root)
         recent.removeAll()
+        references.removeAll()
+    }
+
+    func reference(genre: String?, duration: DurationFilter, filters: TrackFilters) throws -> PopularityDistribution? {
+        guard let index = catalog?.popularity, let genre, !genre.isEmpty else { return nil }
+        let key = Population(genre: genre, duration: duration, years: filters.years)
+        if let cached = references.first(where: { $0.0 == key }) { return cached.1 }
+        let seconds = duration.milliseconds.map { $0.lowerBound / 1000...$0.upperBound / 1000 }
+        let result = try index.distribution(genre: genre, seconds: seconds, years: key.years)
+        try Task.checkCancellation()
+        references.append((key, result))
+        if references.count > 12 { references.removeFirst() }
+        return result
+    }
+
+    func ratings(
+        _ tracks: [TrackID: TrackInfo?], genre: String?, duration: DurationFilter, filters: TrackFilters,
+        sourceScores: [TrackID: Int] = [:]
+    ) throws -> [TrackID: TrackPopularity] {
+        guard let catalog, let index = catalog.popularity else { return [:] }
+        let distribution = try reference(genre: genre, duration: duration, filters: filters)
+        var ratings = [TrackID: TrackPopularity]()
+        var checks: [Int: [(TrackID, String, Int)]] = [:]
+        for (id, info) in tracks {
+            try Task.checkCancellation()
+            if let score = sourceScores[id], (0...100).contains(score) {
+                ratings[id] = TrackPopularity(score: score, reference: distribution)
+                continue
+            }
+            let row: Int?
+            if let info { row = try catalog.resolve(info) } else { row = catalog.sound.row(for: id.rawValue) }
+            guard let row, let score = index.score(at: row) else { continue }
+            if let code = info?.isrc {
+                checks[row, default: []].append((id, code, score))
+            } else {
+                ratings[id] = TrackPopularity(score: score, reference: distribution)
+            }
+        }
+        let keys = Array(checks.keys)
+        for start in stride(from: 0, to: keys.count, by: 500) {
+            try Task.checkCancellation()
+            let batch = keys[start..<min(start + 500, keys.count)]
+            let marks = Array(repeating: "?", count: batch.count).joined(separator: ",")
+            let records = try catalog.database.read { db in
+                try Row.fetchAll(db, sql: "SELECT ordinal, isrc FROM recording WHERE ordinal IN (\(marks))",
+                    arguments: StatementArguments(batch))
+            }
+            for record in records {
+                let row: Int = record["ordinal"]
+                let code: String? = record["isrc"]
+                for (id, expected, score) in checks[row] ?? [] where code == nil || code == expected {
+                    ratings[id] = TrackPopularity(score: score, reference: distribution)
+                }
+            }
+        }
+        return ratings
     }
 
     /// Direct Spotify hits can be voted on too. Resolve their descriptors in one read,
@@ -208,15 +276,8 @@ actor SoundEngine {
         try Task.checkCancellation()
         guard let catalog, let row = try catalog.resolve(anchor) else { return nil }
         let fields = filters.normalized
-        let years = fields.year.split(separator: "-").compactMap { Int($0) }
-        let yearRange: ClosedRange<Int>?
-        if let first = years.first, let last = years.last, first <= last {
-            yearRange = first...last
-        } else if fields.year.isEmpty {
-            yearRange = nil
-        } else {
-            return nil
-        }
+        let yearRange = fields.years
+        guard fields.year.isEmpty || yearRange != nil else { return nil }
         let seconds = duration.milliseconds.map { $0.lowerBound / 1000...$0.upperBound / 1000 }
         let request = Request(row: row, seconds: seconds, years: yearRange)
         let items: [SoundRecord]

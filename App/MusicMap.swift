@@ -182,8 +182,21 @@ struct MusicMap: View {
                         Text("·  " + duration).monospacedDigit().fixedSize()
                     }
                 }.font(.system(size: compact ? 14 : 16, weight: .medium)).foregroundStyle(Ink.quiet)
-                if let reason {
-                    Text(reason).font(.callout).foregroundStyle(Ink.quiet).lineLimit(1).help(reason)
+                if reason != nil || model.popularityOrder != .relevance {
+                    HStack(spacing: 8) {
+                        if model.popularityOrder != .relevance {
+                            if let rating = song.popularity {
+                                Text(rating.label + (rating.genre.map { " in \($0)" } ?? " · Embeat"))
+                                    .fontWeight(.semibold).foregroundStyle(color.text)
+                                    .help(rating.explanation).accessibilityLabel(rating.explanation)
+                                    .layoutPriority(1)
+                            } else {
+                                Text("Unrated").help("No verified match in the historical Embeat catalog.")
+                            }
+                        }
+                        if let reason { Text(reason).help(reason) }
+                    }
+                    .font(.callout).foregroundStyle(Ink.quiet).lineLimit(1)
                 }
                 ViewThatFits(in: .horizontal) {
                     controls(compactPlay: false)

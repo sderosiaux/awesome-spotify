@@ -40,6 +40,10 @@ struct ListeningView: View {
     }
 
     private func adjusted(_ songs: [Song], mix: DiscoveryBatch?, focus: TrackID?) -> [Song] {
+        if model.popularityOrder != .relevance {
+            let order = model.popularityOrder
+            return songs.sorted { TrackPopularity.precedes($0.popularity, $1.popularity, order: order) }
+        }
         guard let mix else { return songs }
         let votes = Dictionary(uniqueKeysWithValues: songs.compactMap { song in
             song.entry.reaction.map { (song.entry.trackID, $0) }
@@ -52,7 +56,10 @@ struct ListeningView: View {
 
     private var page: (songs: [Song], reasons: [TrackID: String]) {
         if model.following && branch == nil { return ([], [:]) }
-        if home { return (model.trail.home.map(model.song).filter(ListeningFilter.explore.includes), [:]) }
+        if home {
+            let rows = adjusted(model.trail.home.map(model.song), mix: nil, focus: preview)
+            return (rows.filter(ListeningFilter.explore.includes), [:])
+        }
         if exploring {
             let page = model.trail.current
             let rows = adjusted(page.tracks.map(model.song), mix: page.discovery, focus: preview ?? page.focus)
@@ -385,6 +392,7 @@ struct ListeningView: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    if exploring || home { PopularityPicker(model: model) }
                     if showFilter {
                         filterPicker.pickerStyle(.menu).frame(width: 108)
                     }

@@ -1,4 +1,5 @@
 import Domain
+import Spotify
 import SwiftUI
 
 struct TrackTable: View {
@@ -17,7 +18,10 @@ struct TrackTable: View {
         .compactMap { id, minimum in available < minimum ? id : nil }
         if width < 550 { hidden.append("snooze") }
         if model.source == .search { hidden.append("added") }
-        if model.demo { hidden.append(contentsOf: ["plays", "year", "album", "number"]) }
+        if !model.sound.popularityReady || available < (model.source == .search ? 875 : 995) {
+            hidden.append("popularity")
+        }
+        if model.demo { hidden.append(contentsOf: ["plays", "year", "album", "number", "popularity"]) }
         if model.demo, width >= 640 { hidden.removeAll { $0 == "added" } }
         return Binding {
             var value = columns
@@ -74,6 +78,19 @@ struct TrackTable: View {
         }
         .width(min: 68, ideal: 69, max: 100)
         .customizationID("plays")
+        TableColumn("Popularity", sortUsing: ColumnSort(field: .popularity, order: .reverse)) { (song: Song) in
+            Text(song.popularity?.label ?? "—")
+                .monospacedDigit().lineLimit(1)
+                .foregroundStyle(song.popularity == nil ? Color.secondary : Color.primary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .help(song.popularity?.explanation ?? "No verified historical Spotify score in Embeat.")
+        }
+        .width(min: 85, ideal: 98, max: 130)
+        .customizationID("popularity")
+    }
+
+    @TableColumnBuilder<Song, ColumnSort>
+    private var libraryColumns: some TableColumnContent<Song, ColumnSort> {
         TableColumn("Tags") { (song: Song) in
             Chips(tags: song.tags, limit: width >= 560 ? 2 : 1)
         }
@@ -104,6 +121,7 @@ struct TrackTable: View {
     var body: some View {
         Table(model.songs, selection: $model.selection, sortOrder: $model.sort, columnCustomization: responsiveColumns) {
             contentColumns
+            libraryColumns
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .environment(\.defaultMinListRowHeight, 33)

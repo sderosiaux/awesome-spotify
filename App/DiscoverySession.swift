@@ -21,6 +21,7 @@ struct DiscoveryPage: Identifiable {
     var deck: ListeningDeck?
     var colorIndex: Int?
     var discovery: DiscoveryBatch?
+    var order: PopularityOrder = .relevance
 }
 
 @Observable @MainActor
@@ -36,6 +37,8 @@ final class DiscoverySession {
         willSet { if deck !== newValue { deck?.cancel() } }
     }
     @ObservationIgnored private var work: Task<Void, Never>?
+
+    func setOrder(_ order: PopularityOrder) { current.order = order }
 
     func cancel() {
         work?.cancel()
@@ -96,7 +99,7 @@ final class DiscoverySession {
         }
         current = DiscoveryPage(
             title: title, prompts: Array(prompts.suffix(3)), genre: page.genre,
-            avoid: page.avoid, duration: page.duration, filters: page.filters)
+            avoid: page.avoid, duration: page.duration, filters: page.filters, order: page.order)
         let id = current.id
         loading = true
         let client = model.spotify.client
@@ -157,7 +160,7 @@ final class DiscoverySession {
                     let discovery = DiscoverySearch(
                         route: route, prompts: current.prompts, anchor: turn.pair == nil ? anchor : nil,
                         keeping: keepGenre, duration: page.duration, filters: page.filters, skip: Set(hidden),
-                        interpreted: styles != nil)
+                        interpreted: styles != nil, order: page.order)
                 {
                     let batch = try await discovery.run(
                         client: client, sound: model.sound, interpreter: model.spotify.interpreter, rules: model.pickRules
@@ -244,6 +247,12 @@ extension Workspace {
         case .library:
             page.tracks = exploreHome ? trail.home : songs.prefix(60).compactMap(\.info)
             if source == .search {
+                page.order = popularityOrder
+                // Keep the original relevance order so Back can undo a popularity sort.
+                if page.order != .relevance, !exploreHome, let results = spotify.searchResults {
+                    let visible = Set(page.tracks.map(\.id))
+                    page.tracks = results.items.filter { visible.contains($0.id) }
+                }
                 if let phrase = spotify.search.modelInput { page.prompts = [phrase] }
                 page.genre = spotify.searchResults?.detectedGenre
                 if let batch = spotify.searchResults?.discovery {
@@ -276,7 +285,7 @@ extension Workspace {
         let page = DiscoveryPage(
             title: origin.title, tracks: origin.tracks, focus: track.id, reasons: origin.reasons,
             origins: origin.origins, prompts: origin.prompts, genre: origin.genre, avoid: origin.avoid,
-            filters: origin.filters, colorIndex: origin.colorIndex, discovery: origin.discovery)
+            filters: origin.filters, colorIndex: origin.colorIndex, discovery: origin.discovery, order: origin.order)
         trail.visit(page, leaving: origin)
         stage = .discovery
     }

@@ -169,10 +169,16 @@ func prepare() throws {
         archive, filters: SoundArchive.size(index.appending(path: "filters.u32")) != total * 4)
     {
         if !checked { try sources(input, includeWeights: false) }
+        checked = true
         try buildCatalog()
     }
     guard try restoreCatalog(archive, filters: false) else {
         throw Invalid("Catalog could not be verified.")
+    }
+    let popularity = index.appending(path: PopularityIndex.filename)
+    if (try? PopularityIndex(at: popularity, rows: archive.rows, trackHash: archive.track_ids.sha256)) == nil {
+        if !checked { try sources(input, includeWeights: false) }
+        try buildPopularity(archive)
     }
     log("Ready")
 }

@@ -301,6 +301,7 @@ struct MainWindow: View {
             openSettings()
         }
         .onChange(of: model.spotify.results) { model.refresh() }
+        .task(id: model.ratingRequest) { await model.loadRatings(model.ratingRequest) }
     }
 
     private var subtitle: String {

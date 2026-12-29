@@ -9,6 +9,7 @@ public final class SoundLibrary {
     public let directory: URL
     public let recoveryFolder: URL?
     public private(set) var ready = false
+    public private(set) var popularityReady = false
     public private(set) var busy = false
     public private(set) var status = "Choose your local Embeat files to explore by sound."
     public private(set) var issue: String?
@@ -25,7 +26,7 @@ public final class SoundLibrary {
     }
 
     public func start(importing choice: URL? = nil) {
-        guard !busy, !ready else { return }
+        guard !busy, !popularityReady else { return }
         let fs = FileManager.default
         let recovery = choice ?? recoveryFolder.flatMap { fs.fileExists(atPath: $0.path) ? $0 : nil }
         guard recovery != nil || fs.fileExists(atPath: directory.path) else { return }
@@ -40,7 +41,8 @@ public final class SoundLibrary {
                 job = nil
             }
             do {
-                do { try await engine.load(directory) } catch {
+                if (try? await engine.load(directory)) != nil { ready = true }
+                if await !engine.hasPopularity {
                     try Task.checkCancellation()
                     try await build(from: recovery)
                     try Task.checkCancellation()
@@ -48,12 +50,13 @@ public final class SoundLibrary {
                 }
                 try Task.checkCancellation()
                 ready = true
+                popularityReady = await engine.hasPopularity
                 status = "\(SoundArchive.count.formatted()) tracks · On this Mac"
             } catch {
                 if Task.isCancelled {
                     status = "Preparation paused. Resume here or reopen Cadence."
                 } else {
-                    status = "Local sound search is unavailable."
+                    status = ready ? "Sound ready · Popularity unavailable" : "Local sound search is unavailable."
                     issue = (error as? PreparationError)?.message ?? error.localizedDescription
                 }
             }
@@ -108,6 +111,8 @@ public final class SoundLibrary {
                 status = "Preparing titles and artists…"
             } else if text.hasPrefix("Checking ") {
                 status = "Verifying source files…"
+            } else if text.hasPrefix("Indexing popularity") || text.hasPrefix("Indexed popularity") {
+                status = "Preparing popularity by style…"
             } else if text.hasPrefix("Indexing ") {
                 status = "Indexing recordings…"
             }
@@ -122,6 +127,19 @@ public final class SoundLibrary {
 
     func vectors(for tracks: [TrackInfo]) async throws -> [TrackID: [Float]] {
         try await engine.vectors(for: tracks)
+    }
+
+    func reference(genre: String?, duration: DurationFilter, filters: TrackFilters) async throws -> PopularityDistribution? {
+        try await engine.reference(genre: genre, duration: duration, filters: filters)
+    }
+
+    public func ratings(
+        _ tracks: [TrackID: TrackInfo?], genre: String?, duration: DurationFilter, filters: TrackFilters,
+        sourceScores: [TrackID: Int] = [:]
+    ) async throws -> [TrackID: TrackPopularity] {
+        guard popularityReady else { return [:] }
+        return try await engine.ratings(
+            tracks, genre: genre, duration: duration, filters: filters, sourceScores: sourceScores)
     }
 
     public func find(

@@ -272,6 +272,8 @@
 				"$(SRCROOT)/Tools/Embeat/embed.sh",
 				"$(SRCROOT)/Tools/Embeat/DuckDB-LICENSE",
 				"$(SRCROOT)/Sources/Spotify/SoundArchive.swift",
+				"$(SRCROOT)/Sources/Spotify/PopularityIndex.swift",
+				"$(SRCROOT)/Tools/Embeat/Popularity.swift",
 				"$(SRCROOT)/Tools/Embeat/Batch.swift",
 				"$(SRCROOT)/Tools/Embeat/Catalog.swift",
 				"$(SRCROOT)/Tools/Embeat/Encoder.swift",

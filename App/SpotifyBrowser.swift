@@ -329,7 +329,7 @@ extension Workspace {
 
     // A matching local search can render without waiting for either language model.
     func searchOnMac(_ input: TrackSearch) async throws -> Bool {
-        guard !sound.ready || !input.canExplore else { return false }
+        guard input.popularityOrder == .relevance, !sound.ready || !input.canExplore else { return false }
         let browser = spotify
         let initial = TrackSearchResults(input, hidden: hiddenSearchTracks)
         guard let hits = try await browser.client.localSearch(initial), hits.matches > 0 else { return false }
@@ -351,6 +351,11 @@ extension Workspace {
         if input != spotify.search || forceReload { trail.deck = nil }
         stage = .library
         filter = ""
+        if (input.text != previous || input.popularityOrder != spotify.search.popularityOrder),
+            input.popularityOrder != .relevance || popularityOrder != .relevance
+        {
+            orderByPopularity(input.popularityOrder)
+        }
         spotify.startSearch(input, hidden: hiddenSearchTracks, forceReload: forceReload, local: local, in: self)
         refresh()
     }
