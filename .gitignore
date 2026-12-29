@@ -4,3 +4,9 @@
 DerivedData/
 xcuserdata/
 *.xcuserstate
+
+# Licensed Embeat inputs and the per-Mac index stay outside the checkout.
+train-*-of-*.parquet
+model.pt
+*.npy
+index-v1/

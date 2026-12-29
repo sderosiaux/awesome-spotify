@@ -160,6 +160,7 @@ final class Workspace {
     var tableFocused = false
     let defaults: UserDefaults
     let directory: URL
+    let sound: SoundLibrary
     var player = Player() {
         willSet { player.discardPendingSelection() }
     }
@@ -170,12 +171,15 @@ final class Workspace {
         #if DEBUG
             if let root = ProcessInfo.processInfo.environment["CADENCE_TEST_ROOT"] {
                 directory = URL(filePath: root, directoryHint: .isDirectory)
+                sound = SoundLibrary(directory: directory, recoveryFolder: nil)
                 defaults = UserDefaults(suiteName: "app.cadence.test." + directory.lastPathComponent)!
                 return
             }
         #endif
         defaults = .standard
         directory = URL.applicationSupportDirectory.appending(path: "Cadence", directoryHint: .isDirectory)
+        sound = SoundLibrary(directory: directory,
+            recoveryFolder: URL.homeDirectory.appending(path: "Music/Cadence/Embeat", directoryHint: .isDirectory))
     }
 
     private var searchCacheURL: URL {
@@ -245,6 +249,7 @@ final class Workspace {
             spotify.clearContent()
             spotify = browser
             demo = requested
+            if !demo { sound.start() }
             store = newStore
             defaults.set(demo, forKey: "demo")
             player = Player(demo: demo)

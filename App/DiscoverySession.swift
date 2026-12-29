@@ -31,12 +31,15 @@ final class DiscoverySession {
     var home: [TrackInfo] = []
     var homeIssue: String?
     var ready = false
-    var deck: ListeningDeck?
+    var deck: ListeningDeck? {
+        willSet { if deck !== newValue { deck?.cancel() } }
+    }
     @ObservationIgnored private var work: Task<Void, Never>?
 
     func cancel() {
         work?.cancel()
         work = nil
+        deck?.cancel()
         loading = false
     }
 
@@ -91,6 +94,30 @@ final class DiscoverySession {
             guard let self, let model else { return }
             defer { if current.id == id { loading = false } }
             do {
+                if turn == .closer, let anchor, model.sound.ready {
+                    let skipped = Set(previous.compactMap(\.focus))
+                    let nearby = try? await model.sound.find(
+                        from: anchor, duration: page.duration, filters: page.filters, avoid: page.avoid, skip: skipped)
+                    try Task.checkCancellation()
+                    guard current.id == id, model.trail === self, model.spotify.connected else { return }
+                    if let nearby {
+                        let picks = model.pickRules.rank(nearby.tracks)
+                        let seen = Set(page.tracks.map(\.id))
+                        let fresh = picks.filter { !seen.contains($0.track.id) }
+                        let chosen = (fresh.isEmpty ? picks : fresh).prefix(25)
+                        if !chosen.isEmpty {
+                            current.tracks = chosen.map(\.track)
+                            current.reasons = Dictionary(uniqueKeysWithValues: chosen.map {
+                                ($0.track.id, $0.reason ?? "Similar sound · Embeat")
+                            })
+                            current.genre = nearby.style ?? page.genre
+                            model.spotify.cache(current.tracks)
+                            loading = false
+                            await model.spotify.loadSleeves(for: current.tracks)
+                            return
+                        }
+                    }
+                }
                 let styles: StyleRoute?
                 if case .blend(let words) = turn {
                     styles = try await StyleRoute.blend(

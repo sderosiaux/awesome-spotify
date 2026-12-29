@@ -141,7 +141,9 @@ struct Sleeve: View {
 
     private var url: URL? {
         guard browser.connected else { return nil }
-        return playlistArt ?? (size <= 52 ? track?.thumbnail : nil) ?? track?.artwork
+        let detail = track.flatMap { $0.artwork == nil ? browser.info($0.id) : nil }
+        let thumbnail = track?.thumbnail ?? detail?.thumbnail
+        return playlistArt ?? (size <= 52 ? thumbnail : nil) ?? track?.artwork ?? detail?.artwork
     }
 
     var body: some View {
@@ -150,6 +152,16 @@ struct Sleeve: View {
                 Image(String(format: "DemoSleeve%02d", index)).resizable().scaledToFit()
             } else if let remote, remote.url == url {
                 Image(nsImage: remote.image).resizable().scaledToFit()
+            } else if let track, !track.artist.isEmpty, track.artwork == nil {
+                let index = track.id.rawValue.utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 }
+                let ink = Ink.sounds[index % Ink.sounds.count]
+                LinearGradient(colors: [ink.wash, ink.line], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .overlay {
+                        Circle().stroke(ink.text.opacity(0.16), lineWidth: size * 0.16).scaleEffect(1.14)
+                        Circle().fill(ink.wash).padding(size * 0.22)
+                        Text(track.artist.prefix(1).uppercased())
+                            .font(.system(size: size * 0.33, weight: .bold, design: .serif)).foregroundStyle(ink.text)
+                    }
             } else {
                 LinearGradient(colors: [Ink.butter, Ink.rose], startPoint: .topLeading, endPoint: .bottomTrailing)
                     .overlay {

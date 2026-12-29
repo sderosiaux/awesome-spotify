@@ -12,7 +12,11 @@ final class ListeningDeck {
     private(set) var loading = true
     private(set) var issue: String?
     private(set) var basis: String?
+    private(set) var soundLabel: String?
+    private(set) var checkedSound = false
+    private var pastLeads: Set<TrackID> = []
     private var attempt = 0
+    @ObservationIgnored private var work: Task<Void, Never>?
 
     init(anchor: TrackID) { self.anchor = anchor }
 
@@ -21,14 +25,30 @@ final class ListeningDeck {
         return DirectionMix.playable(mixes, using: model.pickRules, skipping: Set(recentlyVisited + [anchor]))
     }
 
-    func prepare(for track: TrackInfo, page: DiscoveryPage, in model: Workspace, shuffle: Bool) async {
-        let browser = model.spotify
-        guard track.id == anchor, model.demo || browser.connected else { return }
-        attempt += 1
-        let request = attempt
+    // A playback update can replace the view while the user is still on the same record.
+    // Keep this search with the record and cancel it on the next navigation.
+    func start(for track: TrackInfo, page: DiscoveryPage, in model: Workspace, shuffle: Bool) {
+        cancel()
         loading = true
+        work = Task { [weak self, weak model] in
+            guard let self, let model, !Task.isCancelled, model.trail.deck === self else { return }
+            await prepare(for: track, page: page, in: model, shuffle: shuffle)
+        }
+    }
+
+    func cancel() {
+        work?.cancel()
+        work = nil
+        attempt += 1
+        loading = false
+    }
+
+    private func prepare(for track: TrackInfo, page: DiscoveryPage, in model: Workspace, shuffle: Bool) async {
+        let browser = model.spotify
+        let request = attempt
         issue = nil
         defer { if request == attempt { loading = false } }
+        guard track.id == anchor, model.demo || browser.connected else { return }
         if model.demo {
             // Demo music is silent. Its own Mood and Activity tags are the only source of relationships.
             let tracks = model.library.entries.filter { $0.trackID != anchor }.shuffled()
@@ -41,7 +61,36 @@ final class ListeningDeck {
         }
         do {
             // Rapid arrow-key browsing should not launch model or catalog work for each intermediate cover.
-            if !shuffle { try await Task.sleep(for: .milliseconds(250)) }
+            if !shuffle { try await Task.sleep(for: .milliseconds(model.sound.ready ? 65 : 250)) }
+            try Task.checkCancellation()
+            guard request == attempt, model.spotify === browser else { return }
+            var skip = Set(model.trail.previous.compactMap(\.focus))
+            skip.formUnion(model.library.entries.compactMap {
+                $0.reaction != nil || $0.isSnoozed(at: model.now) ? $0.trackID : nil
+            })
+            if shuffle {
+                pastLeads.formUnion(visible(in: model).compactMap { $0.tracks.first?.id })
+                skip.formUnion(pastLeads)
+            }
+            checkedSound = model.sound.ready
+            let nearby = try? await model.sound.find(
+                from: track, duration: page.duration, filters: page.filters, avoid: page.avoid, skip: skip)
+            try Task.checkCancellation()
+            guard request == attempt, model.spotify === browser, browser.connected else { return }
+            if let nearby {
+                let paths = nearby.paths()
+                if !paths.isEmpty {
+                    basis = nearby.style ?? page.genre
+                    mixes = paths
+                    soundLabel = nearby.subtitle
+                    loading = false
+                    // Display immediately. The artwork lookup can fail without changing the music.
+                    let leads = visible(in: model).compactMap { $0.tracks.first }
+                    await browser.loadSleeves(for: leads)
+                    return
+                }
+            }
+            soundLabel = nil
             let mark = model.moments.firstLove(on: track.id)
             let position = model.player.state.track?.id == track.id ? model.player.positionMS : nil
             let seconds = position.map { Double($0) / 1000 } ?? mark?.point.seconds ?? 0
@@ -57,12 +106,6 @@ final class ListeningDeck {
             try Task.checkCancellation()
             guard attempt == request, model.spotify === browser else { return }
             basis = seed.styles.first ?? page.genre
-            var skip = Set(model.trail.previous.compactMap(\.focus))
-            skip.formUnion(
-                model.library.entries.compactMap {
-                    $0.reaction != nil || $0.isSnoozed(at: model.now) ? $0.trackID : nil
-                })
-            if shuffle { skip.formUnion(visible(in: model).compactMap { $0.tracks.first?.id }) }
             let search = DirectionSearch(
                 anchor: track, filters: page.filters, duration: page.duration, avoid: page.avoid, skip: skip)
             let received = try await search.find(from: seed, using: browser.client, variation: shuffle) {

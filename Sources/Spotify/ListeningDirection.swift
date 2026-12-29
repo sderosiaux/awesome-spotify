@@ -125,20 +125,26 @@ public struct ListeningDirection: Equatable, Sendable {
 #endif
 
 public struct DirectionMix: Sendable, Equatable {
-    public enum Source: Sendable { case catalog, suggestedArtist, suggestedSong }
+    public enum Source: Sendable { case catalog, suggestedArtist, suggestedSong, sound }
 
     public let title: String
     public let detail: String
     public let genre: String?
     public let tracks: [TrackInfo]
     public let source: Source
+    private let measurements: [TrackID: String]
+    public var leadMeasurement: String? { tracks.first.flatMap { measurements[$0.id] } }
 
-    public init(title: String, detail: String, genre: String?, tracks: [TrackInfo], source: Source = .catalog) {
+    public init(
+        title: String, detail: String, genre: String?, tracks: [TrackInfo],
+        source: Source = .catalog, measurements: [TrackID: String] = [:]
+    ) {
         self.title = title
         self.detail = detail
         self.genre = genre
         self.tracks = tracks
         self.source = source
+        self.measurements = measurements
     }
 
     /// Votes can change after a trip back. Re-rank the unmodified catalog batches locally.
@@ -162,13 +168,15 @@ public struct DirectionMix: Sendable, Equatable {
             shown.insert(lead.id)
             titles.insert(lead.recordingKey)
             if let code = lead.isrc { recordings.insert(code) }
-            return Self(title: mix.title, detail: mix.detail, genre: mix.genre, tracks: eligible, source: mix.source)
+            return Self(
+                title: mix.title, detail: mix.detail, genre: mix.genre, tracks: eligible,
+                source: mix.source, measurements: mix.measurements)
         }
     }
 }
 
 extension TrackInfo {
-    fileprivate var recordingKey: String { (primaryArtist ?? artist).nameKey + "\n" + title.nameKey }
+    var recordingKey: String { (primaryArtist ?? artist).nameKey + "\n" + title.nameKey }
 
     fileprivate func features(_ artist: ArtistCredit) -> Bool {
         if let id = artist.id { return credits.contains { $0.id == id } }

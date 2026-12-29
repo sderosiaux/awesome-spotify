@@ -176,6 +176,7 @@
 				1F5350DE3B53E65CAAF89D1D /* Sources */,
 				BFA5A0EE784FE6F59E5E0293 /* Resources */,
 				56B76F527BA1B0C195D380DB /* Frameworks */,
+				EC0000000000000000000001 /* Bundle Embeat preparer */,
 			);
 			buildRules = (
 			);
@@ -261,6 +262,35 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		EC0000000000000000000001 /* Bundle Embeat preparer */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/Tools/Embeat/embed.sh",
+				"$(SRCROOT)/Tools/Embeat/DuckDB-LICENSE",
+				"$(SRCROOT)/Sources/Spotify/SoundArchive.swift",
+				"$(SRCROOT)/Tools/Embeat/Batch.swift",
+				"$(SRCROOT)/Tools/Embeat/Catalog.swift",
+				"$(SRCROOT)/Tools/Embeat/Encoder.swift",
+				"$(SRCROOT)/Tools/Embeat/Parquet.swift",
+				"$(SRCROOT)/Tools/Embeat/Partition.swift",
+				"$(SRCROOT)/Tools/Embeat/Sound.swift",
+				"$(SRCROOT)/Tools/Embeat/main.swift",
+			);
+			name = "Bundle Embeat preparer";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/cadence-embeat",
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Frameworks/libduckdb.dylib",
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Resources/DuckDB-LICENSE",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "/bin/bash \"$SRCROOT/Tools/Embeat/embed.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		1BD5AA8178D9E39E5E0957C9 /* Sources */ = {

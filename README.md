@@ -36,7 +36,7 @@ To skip a long intro, Option-click a cover. On tracks longer than two minutes, p
 
 ## Build and run
 
-The app targets macOS 14 or later. Build with Xcode 27.2 for the on-device features. Open `Cadence.xcodeproj` and run the shared **Cadence** scheme, or build from the repository root. The first build downloads the pinned GRDB package.
+The app targets macOS 14 or later. Build with Xcode 27.2 for the on-device features. Open `Cadence.xcodeproj` and run the shared **Cadence** scheme, or build from the repository root. The first build downloads GRDB and verifies the pinned DuckDB 1.4.4 archive for the bundled Parquet reader.
 
 ```sh
 xcodebuild -project Cadence.xcodeproj -scheme Cadence -destination 'platform=macOS' \
@@ -45,7 +45,15 @@ xcodebuild -project Cadence.xcodeproj -scheme Cadence -destination 'platform=mac
 open .build/xcode-release/Build/Products/Release/Cadence.app
 ```
 
-The project uses local ad hoc signing with the hardened runtime and Automation entitlement. Keep the same installed build when testing permissions. macOS may ask again after a rebuild.
+The project uses local ad hoc signing and the Automation entitlement. Keep the same installed build when testing permissions. macOS may ask again after a rebuild.
+
+## Explore by sound
+
+**By sound** means Cadence found the selected recording in GD Studio’s Embeat catalog. **More like this** finds up to 25 neighbors. Similarity uses track descriptors such as tempo and energy. It says nothing about a specific passage. Spotify still provides playback and available covers. When local matches run out, Explore can use Spotify Search.
+
+For a fresh install, keep the three [Embeat 45M Parquet files](https://huggingface.co/datasets/GD-Studio/embeat_45m_spotify_tracks/tree/ae53c75e3ebc1c22de80d56abc179cdaf9efba2a/data) and [EmbeatMLP model.pt](https://huggingface.co/GD-Studio/embeat-track2vec/blob/69b0e6caa428b7415f72ea7ce8df53732e10cbad/checkpoints/EmbeatMLP/model.pt) in `~/Music/Cadence/Embeat/`. Use authorized copies of those revisions. Cadence checks their hashes and rebuilds missing data offline at launch. **Settings → Sound** lets you choose another folder or pause preparation.
+
+Allow about 37 GB for the working catalog in Application Support, plus temporary space during import. Keep a separate backup of the four inputs (9.5 GB). Library backups omit Embeat. Clearing Spotify’s cache or disconnecting leaves this independent catalog in place.
 
 ## Local library and Spotify Desktop
 
@@ -113,7 +121,7 @@ A 403 can indicate account, source or device restrictions. For a 429, Cadence ob
 
 **Library → Back Up Library** saves pasted links, their edits, tag groups, rules and local pins as JSON. **Restore Library** previews the replacement counts. Restore replaces the current library in one transaction. Undo and redo work within the current session. A newer unsupported database or rule format opens read-only with **Export Database Copy** for recovery.
 
-Track searches have no per-result expiry or scheduled refresh. Cadence clears the temporary cache when Spotify authorization expires or is revoked. Explore checks suggestions directly with Spotify. These automatic searches stay out of your search cache. The cache contains no audio and macOS may reclaim the space. Empty it in **Settings → Library → Clear Search Cache**.
+Track searches have no per-result expiry or scheduled refresh. Cadence clears the temporary cache when Spotify authorization expires or is revoked. Automatic searches from Explore stay out of your search cache. The cache contains no audio and macOS may reclaim the space. Empty it in **Settings → Library → Clear Search Cache**.
 
 **Disconnect Spotify** removes the credential, account binding, cache, Spotify pins and entries added only through Spotify, including edits on those entries. Backups also exclude these entries. To keep one independently, paste its link before backing up or disconnecting. **Erase Local Data** clears the personal library and search cache and leaves authorization in Keychain. Both actions clear undo history, moments and sound profiles. Backups exclude moments and sound profiles. The personal and demo libraries live in `~/Library/Application Support/Cadence/`.
 

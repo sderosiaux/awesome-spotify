@@ -61,6 +61,8 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
     weak var model: Workspace?
     private var monitor: Any?
 
+    func applicationWillTerminate(_ notification: Notification) { model?.sound.pause() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
             if ProcessInfo.processInfo.environment["CADENCE_TEST_ROOT"] != nil {

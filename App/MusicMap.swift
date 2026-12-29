@@ -44,6 +44,7 @@ struct MusicMap: View {
     }
     private var heading: String {
         if model.demo { return "Follow a mood" }
+        if let label = deck?.soundLabel { return label.isEmpty ? "By sound" : "By sound · " + label }
         if let artist = track.primaryArtist { return "From \(artist)" }
         return "Where to next?"
     }
@@ -133,12 +134,12 @@ struct MusicMap: View {
             ).padding(.bottom, -18)
         }
         .animation(reduceMotion ? nil : Ink.pathMotion, value: hover)
-        .task(id: request) {
+        .onChange(of: "\(track.id.rawValue)-\(request)-\(model.sound.ready)", initial: true) {
             guard let page = model.listeningPage(focus: track) else { return }
-            if request == 0, let deck, !deck.mixes.isEmpty { return }
+            if request == 0, let deck, !deck.mixes.isEmpty, !model.sound.ready || deck.checkedSound { return }
             let active = deck ?? ListeningDeck(anchor: track.id)
             model.trail.deck = active
-            await active.prepare(for: track, page: page, in: model, shuffle: request > 0)
+            active.start(for: track, page: page, in: model, shuffle: request > 0)
         }
     }
 
@@ -234,6 +235,9 @@ private struct PathButton: View {
     private var size: CGFloat { height - 16 }
     private var connection: String {
         if model.demo { return mix.title }
+        if mix.source == .sound {
+            return [mix.title, mix.leadMeasurement].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         if mix.source == .catalog { return mix.title }
         return mix.detail + " · " + mix.title
     }
@@ -241,6 +245,7 @@ private struct PathButton: View {
     private var explanation: String {
         switch mix.source {
         case .catalog: return mix.title + " · " + mix.detail
+        case .sound: return "Matched on this Mac using Embeat sound profiles. " + connection
         case .suggestedSong: return "Apple Intelligence suggested this track. Found on Spotify."
         case .suggestedArtist: return "Apple Intelligence suggested the artist. Spotify Search found this track."
         }
@@ -253,8 +258,12 @@ private struct PathButton: View {
                     .shadow(color: Ink.shadow.opacity(hover ? 0.85 : 0.5), radius: hover ? 7 : 4, y: 3)
                 VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                     HStack(spacing: 4) {
-                        if mix.source != .catalog { Image(systemName: "sparkles") }
-                        Text(connection.uppercased()).tracking(0.9)
+                        if mix.source == .sound { Image(systemName: "waveform") }
+                        else if mix.source != .catalog { Image(systemName: "sparkles") }
+                        ViewThatFits(in: .horizontal) {
+                            Text(connection.uppercased()).tracking(0.9).fixedSize()
+                            Text(mix.title.uppercased()).tracking(0.7)
+                        }
                     }.font(Ink.mapLabel).foregroundStyle(color.text)
                     Text(track.title).font(Ink.moodFont(small: compact)).tracking(-0.5)
                         .foregroundStyle(hover ? color.text : Ink.type).minimumScaleFactor(0.8)

@@ -27,6 +27,7 @@ final class SpotifyBrowser {
     private(set) var albums = AlbumBrowser()
     private(set) var discovery = DiscoverySession()
     let moments = MomentSession()
+    private var bulkArtworkDenied = false
     var binding: SpotifyConnection?
     var connected = false
     var signingIn = false
@@ -113,14 +114,41 @@ final class SpotifyBrowser {
         discovery = DiscoverySession()
         interpreter = MusicInterpreter()
         artwork = ArtworkCache()
+        bulkArtworkDenied = false
         picks = PickSession()
         metadata = [:]
         metadataOrder = []
     }
 
+    /// Artwork is optional. A covered record never needs a Spotify search to pick its neighbors.
+    func loadSleeves(for choices: [TrackInfo]) async {
+        guard connected, !choices.isEmpty else { return }
+        let session = discovery
+        let ids = Array(choices.map(\.id).filter { info($0)?.artwork == nil }.prefix(25))
+        guard !ids.isEmpty else { return }
+        let known = (try? await client.cachedDetails(ids)) ?? []
+        guard !Task.isCancelled, connected, discovery === session else { return }
+        cache(known)
+        let missing = ids.filter { info($0)?.artwork == nil }
+        guard !missing.isEmpty, !bulkArtworkDenied else { return }
+        do {
+            let details = try await client.trackDetails(missing)
+            guard !Task.isCancelled, connected, discovery === session else { return }
+            cache(details)
+        } catch SpotifyError.restricted {
+            if discovery === session { bulkArtworkDenied = true }
+        } catch { /* Offline catalog titles and playback links remain usable. */ }
+    }
+
     func cache(_ tracks: [TrackInfo], preservePage: Bool = true) {
         for var track in tracks {
-            if preservePage { track.sourceAddedAt = metadata[track.id]?.sourceAddedAt }
+            if preservePage {
+                track.sourceAddedAt = metadata[track.id]?.sourceAddedAt
+                if track.artwork == nil, let existing = info(track.id) {
+                    track.artwork = existing.artwork
+                    track.thumbnail = existing.thumbnail
+                }
+            }
             metadataOrder.removeAll { $0 == track.id }
             metadataOrder.append(track.id)
             metadata[track.id] = track
