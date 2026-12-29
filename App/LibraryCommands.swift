@@ -510,7 +510,18 @@ struct CommandField: View {
         }
         lookup = Task { @MainActor in
             do {
-                try await Task.sleep(for: .milliseconds(350))
+                try await Task.sleep(for: .milliseconds(85))
+                if tracks, !global, !text.nameKey.hasPrefix("goto "), !text.contains("+") {
+                    var input = browser.search
+                    input.text = text
+                    input.asKeywords = false
+                    if (try? await model.searchOnMac(input)) == true {
+                        lookup = nil
+                        if submitWhenReady { finish() }
+                        return
+                    }
+                }
+                try await Task.sleep(for: .milliseconds(265))
                 let request = try await CadenceCommand.interpret(blending ? "+ " + text : text)
                 try Task.checkCancellation()
                 guard draft == text else { return }

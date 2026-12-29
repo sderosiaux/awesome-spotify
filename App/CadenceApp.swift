@@ -279,10 +279,6 @@ struct MainWindow: View {
             openSettings()
         }
         .onChange(of: model.spotify.results) { model.refresh() }
-        .onChange(of: model.spotify.showingCachedResults) { _, cached in
-            // A fresh page can have the same identifiers and updated metadata.
-            if !cached && model.source == .search { model.refresh() }
-        }
     }
 
     private var subtitle: String {

@@ -1,6 +1,6 @@
 # Cadence
 
-With Spotify connected, **Explore** opens on a starting track. Click a mood to hear the track beside it and explore from there. **New paths** gives you another set of choices. Click a previous cover in the top bar to go back without interrupting playback.
+With Spotify connected, **Explore** starts with your recent search results when available. Click a mood to hear the track beside it and explore from there. **New paths** gives you another set of choices. Click a previous cover in the top bar to go back without interrupting playback.
 
 Click a cover to play it. Click it again to pause. To browse without interrupting the music, click the title under a cover. Click the artist to hear more of their work. The **…** menu holds other versions, start times and the Spotify queue.
 
@@ -18,7 +18,7 @@ On macOS 26 or later, **On device** means [Apple Intelligence](https://developer
 
 Choose **Search as words** if Cadence mistakes a title for a genre. **Filters** lets you narrow the search by artist, title, album, year range or ISRC. Choose **Extended** or **Remix** to look for that word in track titles.
 
-Play the first matches while Cadence looks for 20. **Stop** keeps what you have, **Resume** continues the same search, and **+20** adds another batch. Spotify returns up to 10 items at a time and exposes up to 1,000 per query. Cadence checks the length locally. If a search runs out, try a different year range or a wider duration.
+Tracks marked **On Mac** came from earlier searches. Try a different combination of artist, title, album, genre, year and length. Cadence checks Spotify if it finds nothing locally. **More** or **+20** continues locally, then asks Spotify when the local matches run out. **Reload** starts a new search on Spotify. **Stop** keeps what you have and **Resume** continues the search. Spotify returns up to 10 items at a time and exposes up to 1,000 per query. Cadence checks the length locally. If a search runs out, try a different year range or a wider duration.
 
 Switch between **Listen** (⌘1) and **Table** (⌘2) to keep your place while comparing versions or tagging a selection.
 
@@ -109,7 +109,7 @@ A 403 can indicate account, source or device restrictions. For a 429, Cadence ob
 
 **Library → Back Up Library** saves pasted links, their edits, tag groups, rules and local pins as JSON. **Restore Library** previews the replacement counts. Restore replaces the current library in one transaction. Undo and redo work within the current session. A newer unsupported database or rule format opens read-only with **Export Database Copy** for recovery.
 
-Cadence caches up to 300 pages of track search results on this Mac for 30 days. Repeat a search after a day and Cadence shows cached matches while it checks Spotify. Earlier searches can also fill gaps in a new exploration of the same genre. The cache contains no audio. Empty it in **Settings → Library → Clear Search Cache**.
+Cadence keeps track search results for up to 180 days without a count limit or scheduled refresh. A track found in two genres links them in Explore. The cache contains no audio and macOS may reclaim the space. Empty it in **Settings → Library → Clear Search Cache**.
 
 **Disconnect Spotify** removes the credential, account binding, cache, Spotify pins and entries added only through Spotify, including edits on those entries. Backups also exclude these entries. To keep one independently, paste its link before backing up or disconnecting. **Erase Local Data** clears the personal library and search cache and leaves authorization in Keychain. Both actions clear undo history. The personal and demo libraries live in `~/Library/Application Support/Cadence/`.
 

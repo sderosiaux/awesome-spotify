@@ -40,7 +40,8 @@ final class ListeningDeck {
         }
         do {
             // Rapid arrow-key browsing should not launch model or catalog work for each intermediate cover.
-            if !shuffle { try await Task.sleep(for: .milliseconds(250)) }
+            let localOnly = page.localOnly && !shuffle
+            if !shuffle && !localOnly { try await Task.sleep(for: .milliseconds(250)) }
             let hints = await ArtistStyles.hints(for: track.credits)
             try Task.checkCancellation()
             let style = page.genre ?? hints.first
@@ -51,7 +52,8 @@ final class ListeningDeck {
             } else {
                 words = page.prompts
             }
-            let ideas = try await ListeningDirection.suggest(from: words, variation: attempt.isMultiple(of: 2))
+            let ideas =
+                localOnly ? [] : try await ListeningDirection.suggest(from: words, variation: attempt.isMultiple(of: 2))
             try Task.checkCancellation()
             var skip = Set(model.trail.previous.compactMap(\.focus))
             skip.formUnion(
@@ -62,7 +64,10 @@ final class ListeningDeck {
             let search = DirectionSearch(
                 anchor: track, filters: page.filters, duration: page.duration, avoid: page.avoid, skip: skip)
             let local = page.genre.map { [$0] } ?? hints
-            let received = try await search.find(ideas, local: local, open: words.isEmpty, using: browser.client) {
+            let received = try await search.find(
+                ideas, local: local, open: words.isEmpty, using: browser.client, allowNetwork: !localOnly,
+                fillMissing: shuffle
+            ) {
                 [weak self] found in
                 guard !Task.isCancelled, let self, self.attempt == request,
                     model.spotify === browser, browser.connected
@@ -70,7 +75,9 @@ final class ListeningDeck {
                 self.mixes = found
             }
             try Task.checkCancellation()
-            if !received {
+            if !received && localOnly {
+                issue = "No more local matches. Choose New paths to search Spotify."
+            } else if !received {
                 issue =
                     page.duration == .any
                     ? "No fresh matches. Try another starting track or change your filters."
@@ -88,11 +95,12 @@ extension DiscoverySession {
         let browser = model.spotify
         guard browser.connected, !model.demo, reload || !ready else { return }
         homeIssue = nil
+        homeFromCache = false
         let entries = model.library.entries.reversed().filter { $0.reaction != .pass && !$0.isSnoozed(at: model.now) }
         let ids = Array(
             (entries.filter { $0.reaction == .love } + entries.filter { $0.reaction != .love })
                 .prefix(PickSession.referenceLimit).map(\.trackID))
-        let unknown = Set(ids + model.pickReferences).filter { model.info(for: $0) == nil }
+        var unknown = Set(ids + model.pickReferences).filter { model.info(for: $0) == nil }
         var saved: [TrackInfo] = []
         let loves = Set(entries.filter { $0.reaction == .love }.map(\.trackID))
         func showTracks() async throws {
@@ -115,7 +123,25 @@ extension DiscoverySession {
             home = tracks
         }
         do {
+            if !unknown.isEmpty {
+                let cached = try await browser.client.cachedDetails(Array(unknown))
+                try Task.checkCancellation()
+                browser.cache(cached)
+                unknown.subtract(cached.map(\.id))
+            }
+            if !reload {
+                let hidden = model.library.entries.compactMap {
+                    $0.reaction == .pass || $0.isSnoozed(at: model.now) ? $0.trackID : nil
+                }
+                saved = try await browser.client.recentSearchTracks(excluding: Set(hidden))
+                homeFromCache = !saved.isEmpty
+            }
             try await showTracks()
+            if homeFromCache && !home.isEmpty {
+                browser.cache(home)
+                ready = true
+                return
+            }
             if !unknown.isEmpty {
                 do {
                     let details = try await browser.client.trackDetails(Array(unknown.prefix(100)))

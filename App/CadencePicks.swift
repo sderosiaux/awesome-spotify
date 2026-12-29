@@ -73,7 +73,10 @@ final class PickSession {
             let references = model.pickReferences
             let unknown = references.filter { model.info(for: $0) == nil }
             if !unknown.isEmpty {
-                let details = try await browser.client.trackDetails(unknown)
+                let cached = try await browser.client.cachedDetails(unknown)
+                let found = Set(cached.map(\.id))
+                let remaining = unknown.filter { !found.contains($0) }
+                let details = remaining.isEmpty ? cached : try await browser.client.trackDetails(remaining) + cached
                 guard isCurrent() else { return }
                 browser.cache(details)
                 model.refresh()
@@ -98,6 +101,21 @@ final class PickSession {
             var fresh: [TrackInfo] = []
             var sources = Set<String>()
             var updates: [(query: String, offset: Int?)] = []
+            if !more {
+                for query in plan.prefix(3) {
+                    let hits = try await browser.client.localTracks(query, excluding: seen)
+                    guard isCurrent() else { return }
+                    if !hits.isEmpty { sources.insert(query) }
+                    fresh.append(contentsOf: hits.filter { seen.insert($0.id).inserted })
+                }
+                if !rules.rank(fresh).isEmpty {
+                    batch = fresh
+                    batchQueries = sources
+                    browser.cache(fresh)
+                    model.refresh()
+                    return
+                }
+            }
             // Keep one batch finite. A failure, especially a quota error, stops the whole batch.
             for query in plan.prefix(3) {
                 guard isCurrent() else { return }

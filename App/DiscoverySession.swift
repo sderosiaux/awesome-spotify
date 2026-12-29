@@ -20,6 +20,7 @@ struct DiscoveryPage: Identifiable {
     var issue: String?
     var deck: ListeningDeck?
     var colorIndex: Int?
+    var localOnly = false
 }
 
 @Observable @MainActor
@@ -30,6 +31,7 @@ final class DiscoverySession {
     private(set) var loading = false
     var home: [TrackInfo] = []
     var homeIssue: String?
+    var homeFromCache = false
     var ready = false
     var deck: ListeningDeck?
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -122,6 +124,16 @@ final class DiscoverySession {
                         .compactMapValues { $0 }
                     model.spotify.cache(current.tracks)
                 }
+                let skip = Set(hidden).union(anchor.map { [$0.id] } ?? [])
+                for (index, lane) in route.lanes.enumerated() {
+                    batches[index] = try await client.localTracks(lane.query, duration: page.duration, excluding: skip, avoiding: route.avoid)
+                }
+                try Task.checkCancellation()
+                if batches.contains(where: { !$0.isEmpty }) {
+                    current.localOnly = true
+                    publish()
+                    return
+                }
                 // Limit one turn to two passes, including sparse results after duration filtering.
                 for pass in 0..<2 {
                     for (index, lane) in route.lanes.enumerated() {
@@ -186,6 +198,7 @@ extension Workspace {
             page.tracks = exploreHome ? trail.home : songs.prefix(60).compactMap(\.info)
             if source == .search {
                 if let phrase = spotify.search.modelInput { page.prompts = [phrase] }
+                page.localOnly = exploreHome ? trail.homeFromCache : spotify.searchResults?.localOnly == true
                 page.genre = spotify.searchResults?.detectedGenre
                 page.duration = spotify.search.effectiveDuration
                 page.filters = spotify.search.filters
@@ -212,7 +225,7 @@ extension Workspace {
         let page = DiscoveryPage(
             title: origin.title, tracks: origin.tracks, focus: track.id, reasons: origin.reasons,
             origins: origin.origins, prompts: origin.prompts, genre: origin.genre, avoid: origin.avoid,
-            filters: origin.filters, colorIndex: origin.colorIndex)
+            filters: origin.filters, colorIndex: origin.colorIndex, localOnly: origin.localOnly)
         trail.visit(page, leaving: origin)
         stage = .discovery
     }
@@ -222,7 +235,7 @@ extension Workspace {
         let page = DiscoveryPage(
             title: mix.title + " · " + mix.detail, tracks: mix.tracks, focus: track.id,
             prompts: mix.genre.map { [$0] } ?? [], genre: mix.genre, avoid: origin.avoid,
-            duration: origin.duration, filters: origin.filters, colorIndex: colorIndex)
+            duration: origin.duration, filters: origin.filters, colorIndex: colorIndex, localOnly: mix.localOnly)
         trail.visit(page, leaving: origin)
         spotify.cache(mix.tracks)
         stage = .discovery

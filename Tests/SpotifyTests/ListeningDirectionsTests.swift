@@ -1,7 +1,7 @@
 import Domain
 import Foundation
+import GRDB
 import Testing
-import os
 
 @testable import Spotify
 
@@ -148,7 +148,7 @@ struct ListeningDirectionsTests {
         reply.yield()
         let delivered = try await page
         #expect(delivered.items.count == 1)
-        #expect(try await client.cachedPage("a query", offset: 0, allowOld: true) == nil)
+        #expect(try await client.cachedPage("a query", offset: 0) == nil)
     }
 
     @Test func cachedPagesSurviveRelaunchRefilterRefreshAndExpire() async throws {
@@ -179,20 +179,17 @@ struct ListeningDirectionsTests {
         #expect(matches.items.map(\.title) == ["First"])
         #expect(matches.reusedPage)
         #expect(await http.requests.count == 2)
-        clock.advance(SearchCache.freshFor + 1)
-        let previews = OSAllocatedUnfairLock(initialState: [String]())
-        let fresh = try await client.searchTracks(TrackSearchResults(query)) { page in
-            if page.refreshingCache { previews.withLock { $0 += page.items.map(\.title) } }
-        }
-        #expect(previews.withLock { $0 } == ["First"])
-        #expect(fresh.items.map(\.title) == ["Second"])
-        #expect(!fresh.refreshingCache)
+        clock.advance(120 * 86_400)
+        let offline = try await client.searchTracks(TrackSearchResults(query))
+        #expect(offline.items.map(\.title) == ["First"])
+        #expect(offline.localOnly)
+        #expect(await http.requests.count == 2)
         let forced = try await client.searchTracks(TrackSearchResults(query, forceReload: true))
+        #expect(forced.items.map(\.title) == ["Second"])
         #expect(!forced.reusedPage)
-        #expect(await http.requests.filter { $0.testPath == "/v1/search" }.count == 3)
-        clock.advance(SearchCache.lifetime)
-        #expect(try await client.cachedPage(query.query, offset: 0, allowOld: true) == nil)
-        _ = try await client.search(query.query)
+        #expect(await http.requests.filter { $0.testPath == "/v1/search" }.count == 2)
+        #expect(try await client.localTracks("First").isEmpty)
+        #expect(try await client.localTracks("Second").count == 1)
         try await client.disconnect()
         let reopened = http.client(clock: clock)
         try await reopened.enableSearchCache(at: url)
@@ -228,32 +225,169 @@ struct ListeningDirectionsTests {
         }
         let mixed = try await directions(TrackFilters())
         #expect(mixed.first?.tracks.first?.id == track(2, "").id)
-        #expect(try await client.relatedTracks(in: "psytrance").isEmpty)
+        #expect(await http.requests.count == 2)
+        #expect(try await client.localTracks(TrackSearch(genre: "psytrance").query).isEmpty)
         var filtered = TrackFilters()
         filtered.year = "2020"
         let strict = try await directions(filtered)
         #expect(strict.isEmpty)
         clock.advance(1)
-        #expect(try await client.relatedTracks(in: "trance").isEmpty)
+        let reopened = try SearchCache(
+            at: root.appending(path: "Search.sqlite"), account: testLink.accountID, now: clock.date())
+        #expect(
+            try reopened.read(TrackSearch(text: "quiet", genre: "trance").query, offset: 0, now: clock.date()) == nil)
     }
 
-    @Test func cacheIsIsolatedBoundedAndClearable() throws {
+    @Test func cacheRetainsOlderPagesAcrossThousandsOfHitsAndIsolatesAccounts() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "Search.sqlite")
         let first = try SearchCache(at: url, account: "A", now: testStart)
-        let page = SpotifyPage(items: [track(1, "Test")], nextOffset: nil, skipped: 0)
-        for i in 0...SearchCache.pageLimit {
+        let old = SpotifyPage(items: [track(1, "Test")], nextOffset: nil, skipped: 0)
+        try first.save(old, query: "earliest", offset: 0, now: testStart)
+        for i in 0..<305 {
+            let records = (0..<10).map { track(10 + i * 10 + $0, "Another Band") }
+            let page = SpotifyPage(items: records, nextOffset: nil, skipped: 0)
             try first.save(page, query: "query \(i)", offset: 0, now: testStart)
         }
-        #expect(try first.read("query 0", offset: 0, now: testStart, allowOld: true) == nil)
-        #expect(try first.read("query 1", offset: 0, now: testStart, allowOld: true) == page)
-        let second = try SearchCache(at: url, account: "B", now: testStart)
-        #expect(try second.read("query 1", offset: 0, now: testStart, allowOld: true) == nil)
-        try second.save(page, query: "other", offset: 0, now: testStart)
+        let later = testStart.addingTimeInterval(SearchCache.lifetime - 1)
+        #expect(try first.read("earliest", offset: 0, now: later) == old)
+        #expect(try first.details([track(1, "").id], now: later).count == 1)
+        #expect(try first.read("earliest", offset: 0, now: later.addingTimeInterval(1)) == nil)
+        let second = try SearchCache(at: url, account: "B", now: later)
+        #expect(try second.read("earliest", offset: 0, now: later) == nil)
+        #expect(try second.details([track(1, "").id], now: later).isEmpty)
+        try second.save(old, query: "other", offset: 0, now: later)
         try second.clear()
-        #expect(try second.read("other", offset: 0, now: testStart, allowOld: true) == nil)
+        #expect(try second.read("other", offset: 0, now: later) == nil)
+        #expect(try second.details([track(1, "").id], now: later).isEmpty)
     }
+
+    @Test func migratedPagesAreSearchableWithoutRestartingTheirLifetime() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appending(path: "Search.sqlite")
+        let old = SpotifyPage(items: [track(1, "Night Tide")], nextOffset: 10, skipped: 1)
+        let legacy = try DatabaseQueue(path: url.path)
+        try legacy.write { db in
+            try db.execute(
+                sql: "CREATE TABLE pages(account TEXT, query TEXT, position INTEGER, fetched REAL, payload BLOB)")
+            try db.execute(
+                sql: "INSERT INTO pages VALUES ('A','ocean',0,?,?)",
+                arguments: [testStart.timeIntervalSince1970, try JSONEncoder().encode(old)])
+        }
+        try legacy.close()
+        let lastDay = testStart.addingTimeInterval(SearchCache.lifetime - 5)
+        let cache = try SearchCache(at: url, account: "A", now: lastDay)
+        #expect(try cache.read("ocean", offset: 0, now: lastDay) == old)
+        let matches = try cache.matches(
+            "tide", duration: .any, now: lastDay, before: .max, count: 20, excluding: [], avoiding: [])
+        #expect(matches.items == old.items)
+        #expect(try cache.details([old.items[0].id], now: lastDay.addingTimeInterval(6)).isEmpty)
+    }
+
+    @Test func cachedTracksLinkDifferentSearchesAndPageWithoutAPIRequests() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "Search.sqlite")
+        let cache = try SearchCache(at: url, account: testLink.accountID, now: testStart)
+        for i in 0..<5 {
+            let records = (1...10).map { n in
+                TrackInfo(
+                    id: track(i * 9 + n, "").id, title: "Light \(n) - Extended",
+                    artist: "Écho North", album: "Islands", releaseYear: 2021, durationMS: 481000)
+            }
+            let page = SpotifyPage(items: records, nextOffset: nil, skipped: 0)
+            try cache.save(
+                page, query: TrackSearch(text: "quiet \(i)", genre: "trance").query, offset: 0, now: testStart)
+        }
+        let http = ScriptedHTTP { _ in throw SpotifyError.network }
+        let client = http.client()
+        try await client.enableSearchCache(at: url)
+        var fields = TrackFilters()
+        fields.artist = "Echo North"
+        fields.album = "Islands"
+        fields.year = "2019-2023"
+        fields.title = "Extended"
+        let request = TrackSearch(genre: "trance", duration: .around(seconds: 480), filters: fields)
+        let hidden = Set([track(2, "").id])
+        let first = try await client.searchTracks(TrackSearchResults(request, hidden: hidden))
+        let next = try await client.searchTracks(first)
+        let last = try await client.searchTracks(next)
+        #expect([first, next, last].map(\.matches) == [20, 40, 45])
+        #expect(last.nextOffset == 0)
+        #expect(last.localOnly)
+        #expect(Set(last.items.map(\.id)).count == 45)
+        #expect(!last.items.map(\.id).contains(track(2, "").id))
+        #expect(try await client.localTracks("Echo Isl").count == 20)
+        #expect(try await client.localTracks("light", duration: .atLeast(seconds: 600)).isEmpty)
+        #expect(try await client.localTracks("artist:\"Islands\"").isEmpty)
+        #expect(try await client.localTracks("track:\"Echo\"").isEmpty)
+        #expect(try await client.localTracks("genre:\"trance\" year:2022").isEmpty)
+        #expect(try await client.localTracks("isrc:USZZZ0000001").isEmpty)
+        #expect(try await client.localTracks("quiet genre:\"trance\"").count == 20)
+        #expect(await http.requests.isEmpty)
+    }
+
+    @Test @MainActor func oneSongConnectsTwoPriorGenresWithoutNetwork() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "Search.sqlite")
+        let cache = try SearchCache(at: url, account: testLink.accountID, now: testStart)
+        let anchor = track(1, "Northern Lights")
+        let soft = track(2, "Another Band")
+        let fast = track(3, "Faster")
+        let alternative = track(4, "Northern Lights")
+        for (style, entries) in [("ambient", [anchor, soft]), ("trance", [anchor, fast, alternative])] {
+            try cache.save(
+                SpotifyPage(items: entries, nextOffset: nil, skipped: 0),
+                query: TrackSearch(genre: style).query, offset: 0, now: testStart)
+        }
+        let http = ScriptedHTTP { _ in throw SpotifyError.network }
+        let client = http.client()
+        try await client.enableSearchCache(at: url)
+        let recent = try await client.recentSearchTracks(excluding: [alternative.id])
+        #expect(Set(recent.map(\.id)) == [anchor.id, soft.id, fast.id])
+        let search = DirectionSearch(anchor: anchor, filters: .init(), duration: .any, avoid: [], skip: [])
+        var linked: [DirectionMix] = []
+        _ = try await search.find([], local: [], open: true, using: client, allowNetwork: false) { linked = $0 }
+        #expect(Set(linked.compactMap(\.genre)) == ["ambient", "trance"])
+        #expect(linked.allSatisfy { $0.localOnly })
+        #expect(Set(linked.compactMap { $0.tracks.first?.id }) == [alternative.id, soft.id, fast.id])
+        #expect(await http.requests.isEmpty)
+    }
+
+    @Test func partialLocalResultsOnlyCallSpotifyOnExplicitMore() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "Search.sqlite")
+        let cache = try SearchCache(at: url, account: testLink.accountID, now: testStart)
+        let http = ScriptedHTTP { request in
+            if request.testPath == "/api/token" { return testToken }
+            #expect(request.query("offset") == "0")
+            return response(
+                """
+                {"tracks":{"limit":10,"offset":0,"next":null,"items":[
+                    {"type":"track","id":"t000000000000000000001","name":"Title 1"},
+                    {"type":"track","id":"t000000000000000000002","name":"Title 2"}
+                ]}}
+                """)
+        }
+        try cache.save(
+            SpotifyPage(items: [track(1, "Coast")], nextOffset: nil, skipped: 0),
+            query: "coast", offset: 0, now: testStart)
+        let client = http.client()
+        try await client.enableSearchCache(at: url)
+        let first = try await client.searchTracks(TrackSearchResults(TrackSearch(text: "title")))
+        #expect(first.items.count == 1 && first.localOnly && first.canContinue)
+        #expect(await http.requests.isEmpty)
+        let more = try await client.searchTracks(first)
+        #expect(more.items.map(\.title) == ["Title 1", "Title 2"])
+        #expect(!more.localOnly && !more.canContinue)
+        #expect(await http.requests.filter { $0.testPath == "/v1/search" }.count == 1)
+    }
+
 }
 
 extension URLRequest {

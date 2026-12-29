@@ -11,7 +11,7 @@ extension SpotifyClient {
         let final = try await searchTracks(initial) { partial in
             await show(partial)
             // Space out consecutive requests. Cancelling the search interrupts this pause.
-            if !partial.refreshingCache && !partial.reusedPage { try? await Task.sleep(for: .milliseconds(150)) }
+            if !partial.reusedPage { try? await Task.sleep(for: .milliseconds(150)) }
         }
         try Task.checkCancellation()
         await show(final)
@@ -31,7 +31,6 @@ final class SpotifyBrowser {
     var signingIn = false
     var setupError: String?
     var cacheIssue: String?
-    private(set) var showingCachedResults = false
 
     func enableCache(at url: URL) async {
         do {
@@ -92,7 +91,6 @@ final class SpotifyBrowser {
         unavailable = nil
         skipped = 0
         searchResults = nil
-        showingCachedResults = false
         searchIssue = nil
         interpreting = false
         next = nil
@@ -167,11 +165,15 @@ final class SpotifyBrowser {
         load(source: source)
     }
 
-    func startSearch(_ input: TrackSearch, hidden: Set<TrackID>, forceReload: Bool) {
+    func startSearch(_ input: TrackSearch, hidden: Set<TrackID>, forceReload: Bool, local: TrackSearchResults?) {
         clearPage()
         searchID = UUID()
         search = input
         guard sources.contains(.search), !input.isEmpty, input.validationIssue == nil else { return }
+        if let local {
+            showSearchResults(local)
+            return
+        }
         searchResults = TrackSearchResults(input, hidden: hidden, forceReload: forceReload)
         continueSearch()
     }
@@ -191,6 +193,13 @@ final class SpotifyBrowser {
         interpreting = initial.examined == 0 && !initial.broadened && initial.request.intelligence != .direct
         request = Task { [weak self, client, interpreter] in
             do {
+                if self?.interpreting == true, let local = try await client.localSearch(initial), local.matches > 0 {
+                    try Task.checkCancellation()
+                    self?.interpreting = false
+                    self?.showSearchResults(local)
+                    self?.loading = false
+                    return
+                }
                 let ready = try await initial.interpreted(by: interpreter)
                 try Task.checkCancellation()
                 self?.search = ready.request
@@ -212,15 +221,7 @@ final class SpotifyBrowser {
 
     private func showSearchResults(_ update: TrackSearchResults) {
         guard !Task.isCancelled, search == update.request else { return }
-        // Stale results can be played while Spotify refreshes. Never resume pagination from a stale cursor.
-        if !update.refreshingCache { searchResults = update }
-        if showingCachedResults || update.refreshingCache {
-            let previous = Dictionary(uniqueKeysWithValues: results.map { ($0.trackID, $0) })
-            showingCachedResults = update.refreshingCache
-            cache(update.items, preservePage: false)
-            results = update.items.map { previous[$0.id] ?? Entry(trackID: $0.id, provenance: .provider) }
-            return
-        }
+        searchResults = update
         let additional = update.items.dropFirst(results.count)
         guard !additional.isEmpty else { return }
         // Keep the same entry IDs as pages arrive so playing or selecting a cover stays stable.
@@ -280,24 +281,37 @@ extension Workspace {
         searchSpotify(TrackSearch(text: query))
     }
 
-    func searchSpotify(_ input: TrackSearch, forceReload: Bool = false) {
+    private var hiddenSearchTracks: Set<TrackID> {
+        guard !tableMode || exploreHome || exploring else { return [] }
+        return Set(library.entries.compactMap {
+            $0.reaction == .pass || $0.isSnoozed(at: now) ? $0.trackID : nil
+        })
+    }
+
+    // A matching local search can render without waiting for either language model.
+    func searchOnMac(_ input: TrackSearch) async throws -> Bool {
+        let browser = spotify
+        let initial = TrackSearchResults(input, hidden: hiddenSearchTracks)
+        guard let hits = try await browser.client.localSearch(initial), hits.matches > 0 else { return false }
+        try Task.checkCancellation()
+        guard spotify === browser, browser.connected, source == .search, stage == .library else { return false }
+        searchSpotify(input, local: hits)
+        return true
+    }
+
+    func searchSpotify(_ input: TrackSearch, forceReload: Bool = false, local: TrackSearchResults? = nil) {
         guard spotify.connected else { return }
-        if exploring || source != .search || (spotify.search.text != input.text && !input.text.isEmpty) {
+        let previous = spotify.search.text
+        let editing = local != nil && (input.text.hasPrefix(previous) || previous.hasPrefix(input.text))
+        if exploring || source != .search || (!editing && previous != input.text && !input.text.isEmpty) {
             trail.save(listeningPage())
         }
         if exploring || exploreHome { tableMode = false }
         if source != .search { navigate(to: .search) }
-        if input != spotify.search { trail.deck = nil }
+        if input != spotify.search || forceReload { trail.deck = nil }
         stage = .library
         filter = ""
-        let hidden: Set<TrackID> =
-            tableMode
-            ? []
-            : Set(
-                library.entries.compactMap {
-                    $0.reaction == .pass || $0.isSnoozed(at: now) ? $0.trackID : nil
-                })
-        spotify.startSearch(input, hidden: hidden, forceReload: forceReload)
+        spotify.startSearch(input, hidden: hiddenSearchTracks, forceReload: forceReload, local: local)
         refresh()
     }
 

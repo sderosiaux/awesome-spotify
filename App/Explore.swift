@@ -78,10 +78,14 @@ enum Exploration: Hashable {
             items = try await client.queue()
         case .artist(let artist, let id):
             seen.insert(id)
-            items = try await client.search(Self.query("artist", artist)).items
+            let query = Self.query("artist", artist)
+            let cached = try await client.localTracks(query, excluding: seen)
+            items = cached.isEmpty ? try await client.search(query).items : cached
         case .versions(let title, let id):
             seen.insert(id)
-            items = try await client.search(Self.query("track", title)).items
+            let query = Self.query("track", title)
+            let cached = try await client.localTracks(query, excluding: seen)
+            items = cached.isEmpty ? try await client.search(query).items : cached
         }
         return items.filter { seen.insert($0.id).inserted }
     }

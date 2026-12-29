@@ -180,9 +180,9 @@ extension SpotifyClient {
         return try data.spotifyDecoded(SearchDTO.self).tracks.map(\.track, at: offset, through: 990)
     }
 
-    func searchHits(_ query: String, offset: Int, includeRelease: Bool) async throws -> SpotifyPage<SearchHit> {
+    func searchHits(_ query: String, offset: Int, includeRelease: Bool, replaceSearch: Bool) async throws -> SpotifyPage<SearchHit> {
         if !includeRelease {
-            return try await trackPage(query, offset: offset, refresh: true).hits
+            return try await trackPage(query, offset: offset, refresh: true, replaceSearch: replaceSearch).hits
         }
         let data = try await searchData(query, type: "track", offset: offset)
         return try data.spotifyDecoded(SearchDTO.self).tracks.map(

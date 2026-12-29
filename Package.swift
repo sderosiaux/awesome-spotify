@@ -17,7 +17,7 @@ let package = Package(
         .target(name: "Fixtures", dependencies: ["Domain", "Spotify"]),
         .testTarget(name: "DomainTests", dependencies: ["Domain"]),
         .testTarget(name: "StorageTests", dependencies: ["Storage", "Domain", .product(name: "GRDB", package: "GRDB.swift")]),
-        .testTarget(name: "SpotifyTests", dependencies: ["Spotify", "Domain"]),
+        .testTarget(name: "SpotifyTests", dependencies: ["Spotify", "Domain", .product(name: "GRDB", package: "GRDB.swift")]),
         .testTarget(name: "FixturesTests", dependencies: ["Fixtures", "Storage", "Spotify", "Domain"])
     ],
     swiftLanguageModes: [.v6]

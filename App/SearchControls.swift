@@ -74,10 +74,6 @@ struct CommandBar: View {
             {
                 activeFilters
             }
-            if tracks, browser.showingCachedResults {
-                Label(browser.loading ? "Cached tracks · Updating from Spotify…" : "Showing cached tracks",
-                    systemImage: "clock.arrow.circlepath").font(.caption).foregroundStyle(Ink.quiet)
-            }
             if tracks, !browser.results.isEmpty, let error = browser.searchIssue {
                 Label(error, systemImage: "exclamationmark.circle")
                     .foregroundStyle(Ink.quiet).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -117,7 +113,11 @@ struct CommandBar: View {
         if narrow { Spacer(minLength: 0) }
         if let results = browser.searchResults {
             HStack(spacing: 8) {
-                if results.examined > 0 && (duration != .any || browser.loading) {
+                if results.localOnly && !browser.loading {
+                    Label("On Mac", systemImage: "internaldrive")
+                        .font(.caption.weight(.medium)).foregroundStyle(Ink.quiet).lineLimit(1)
+                        .help("Results from earlier searches on this Mac. Reload to check Spotify.")
+                } else if results.examined > 0 && (duration != .any || browser.loading) {
                     Text("\(results.examined) checked")
                         .font(.caption.monospacedDigit()).foregroundStyle(Ink.quiet)
                         .help("\(results.matches) matches · \(results.skipped) unavailable")
@@ -128,13 +128,13 @@ struct CommandBar: View {
                         .buttonStyle(PressStyle(compact: true)).fixedSize()
                         .help("Pause the search and keep these results")
                 } else if results.canContinue {
-                    Button(results.reachedTarget ? "+\(TrackSearchResults.batchSize)" : "Resume") {
+                    Button(results.reachedTarget ? "+\(TrackSearchResults.batchSize)" : results.localOnly ? "More" : "Resume") {
                         browser.continueSearch()
                     }
                     .fixedSize().buttonStyle(PressStyle(selected: true, compact: true))
                     .help(
-                        results.reachedTarget
-                            ? "Find another \(TrackSearchResults.batchSize) tracks" : "Continue where you stopped")
+                        results.localOnly ? "Get more tracks, using Spotify once local matches run out."
+                            : results.reachedTarget ? "Find another \(TrackSearchResults.batchSize) tracks" : "Continue where you stopped")
                 } else if !browser.results.isEmpty {
                     Image(systemName: "checkmark.circle")
                         .foregroundStyle(Ink.quiet)
@@ -143,7 +143,7 @@ struct CommandBar: View {
                 }
                 if !browser.loading {
                     Button("Reload Search", systemImage: "arrow.clockwise") { model.searchSpotify(browser.search, forceReload: true) }
-                        .labelStyle(.iconOnly).foregroundStyle(Ink.quiet).help("Search again from the start")
+                        .labelStyle(.iconOnly).foregroundStyle(Ink.quiet).help("Get fresh results from Spotify")
                 }
             }
         }

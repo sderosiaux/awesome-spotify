@@ -60,7 +60,7 @@ struct CadenceSettings: View {
                 }
                 if !model.demo && spotify.binding != nil {
                     Section("Search cache") {
-                        Text(spotify.cacheIssue ?? "Keep up to 300 result pages on this Mac for 30 days. Recheck results after a day. No audio is stored.")
+                        Text(spotify.cacheIssue ?? "Search this Mac first. Track results stay here for up to \(SpotifyClient.searchCacheDays) days with no count limit. Use Reload to check Spotify. No audio is stored.")
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Clear Search Cache") {
                             Task {

@@ -123,12 +123,14 @@ public struct DirectionMix: Sendable, Equatable {
     public let detail: String
     public let genre: String?
     public let tracks: [TrackInfo]
+    public let localOnly: Bool
 
-    public init(title: String, detail: String, genre: String?, tracks: [TrackInfo]) {
+    public init(title: String, detail: String, genre: String?, tracks: [TrackInfo], localOnly: Bool = false) {
         self.title = title
         self.detail = detail
         self.genre = genre
         self.tracks = tracks
+        self.localOnly = localOnly
     }
 
     /// Votes can change after a trip back. Re-rank the unmodified catalog batches locally.
@@ -146,7 +148,8 @@ public struct DirectionMix: Sendable, Equatable {
             guard let lead = eligible.first else { return nil }
             artists.formUnion(MusicRoute.artists(lead))
             shown.insert(lead.id)
-            return Self(title: mix.title, detail: mix.detail, genre: mix.genre, tracks: eligible)
+            return Self(
+                title: mix.title, detail: mix.detail, genre: mix.genre, tracks: eligible, localOnly: mix.localOnly)
         }
     }
 }
@@ -209,51 +212,83 @@ public struct DirectionSearch: Sendable {
         return choices
     }
 
+    private func connections(genres: [String]) -> [[Option]] {
+        var links: [[Option]] = []
+        func link(_ title: String, _ detail: String, _ field: WritableKeyPath<TrackFilters, String>) {
+            guard !detail.isEmpty, filters[keyPath: field].isEmpty else { return }
+            var match = filters
+            match[keyPath: field] = detail
+            links.append([Option(title: title, detail: detail, genre: nil, request: TrackSearch(filters: match))])
+        }
+        for genre in genres where MusicDescription.safe(genre) {
+            links.append([
+                Option(
+                    title: genre.capitalized, detail: "Also found in", genre: genre,
+                    request: TrackSearch(genre: genre, filters: filters))
+            ])
+        }
+        link("Same artist", anchor.primaryArtist ?? anchor.artist, \.artist)
+        link("Other versions", anchor.title.components(separatedBy: " - ").first ?? anchor.title, \.title)
+        if let album = anchor.album { link("Same album", album, \.album) }
+        for credit in anchor.credits.dropFirst() { link("Also with", credit.name, \.artist) }
+        return links
+    }
+
     public func find(
         _ ideas: [ListeningDirection], local: [String], open: Bool, using client: SpotifyClient,
+        allowNetwork: Bool = true, fillMissing: Bool = false,
         show: @MainActor @Sendable ([DirectionMix]) -> Void
     ) async throws -> Bool {
-        var queries = Set<String>()
         var titles = Set<String>()
         var matches: [DirectionMix] = []
         var leads = skip
-        // Reserve room for the other directions even if the first few genres are sparse.
+        let paths = opportunities(ideas, local: local, open: open)
+        let links = connections(genres: try await client.cachedGenres(for: anchor.id))
+        // A new query can still match a cached artist, version or style. Exhaust those links
+        // before spending a request. New paths can explicitly ask for fresh choices.
         var budget = 8
-        for choices in opportunities(ideas, local: local, open: open) {
-            guard budget > 0, matches.count < 4 else { break }
-            var attempts = min(budget, 2)
-            for option in choices where !titles.contains(option.title.nameKey) {
-                guard attempts > 0, option.request.validationIssue == nil, !option.request.isEmpty,
-                    queries.insert(option.request.query.nameKey).inserted
-                else { continue }
-                var offset: Int? = 0
-                var eligible: [TrackInfo] = []
-                while let position = offset, attempts > 0 {
-                    try Task.checkCancellation()
-                    attempts -= 1
-                    budget -= 1
-                    let page = try await client.search(option.request.query, offset: position)
-                    try Task.checkCancellation()
-                    var candidates = page.items
-                    if position == 0, let genre = option.genre, filters == TrackFilters() {
-                        candidates += try await client.relatedTracks(in: genre)
+        for offline in [true, false] {
+            if !offline && (!allowNetwork || (!matches.isEmpty && !fillMissing)) { break }
+            var queries = Set<String>()
+            for choices in offline ? paths + links : paths {
+                guard budget > 0, matches.count < 4 else { break }
+                var attempts = min(budget, 2)
+                for option in choices where !titles.contains(option.title.nameKey) {
+                    let query = option.request.query
+                    guard attempts > 0, option.request.validationIssue == nil, !option.request.isEmpty,
+                        queries.insert(query.nameKey).inserted
+                    else { continue }
+                    var eligible: [TrackInfo] = []
+                    if offline {
+                        eligible = try await client.localTracks(
+                            query, duration: duration, excluding: leads, avoiding: avoid)
+                    } else {
+                        var offset: Int? = 0
+                        while let position = offset, attempts > 0 {
+                            try Task.checkCancellation()
+                            attempts -= 1
+                            budget -= 1
+                            let page = try await client.search(query, offset: position)
+                            try Task.checkCancellation()
+                            var seen = leads
+                            eligible = page.items.filter {
+                                seen.insert($0.id).inserted && duration.matches($0.durationMS)
+                                    && avoid.isDisjoint(with: MusicRoute.artists($0))
+                            }
+                            if !eligible.isEmpty || duration == .any || page.items.isEmpty { break }
+                            offset = page.nextOffset
+                        }
                     }
-                    var seen = leads
-                    eligible = Array(
-                        candidates.filter {
-                            seen.insert($0.id).inserted && duration.matches($0.durationMS)
-                                && avoid.isDisjoint(with: MusicRoute.artists($0))
-                        }.prefix(20))
-                    if !eligible.isEmpty || duration == .any || page.items.isEmpty { break }
-                    offset = page.nextOffset
+                    guard let lead = eligible.first else { continue }
+                    leads.insert(lead.id)
+                    titles.insert(option.title.nameKey)
+                    matches.append(
+                        DirectionMix(
+                            title: option.title, detail: option.detail, genre: option.genre,
+                            tracks: eligible, localOnly: offline))
+                    await show(matches)
+                    break
                 }
-                guard let lead = eligible.first else { continue }
-                leads.insert(lead.id)
-                titles.insert(option.title.nameKey)
-                matches.append(
-                    DirectionMix(title: option.title, detail: option.detail, genre: option.genre, tracks: eligible))
-                await show(matches)
-                break
             }
         }
         return !matches.isEmpty

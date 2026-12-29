@@ -21,19 +21,25 @@ public enum DurationFilter: Equatable, Sendable {
         return (1...Int.max / 1_000).contains(seconds) ? seconds : nil
     }
 
-    public func matches(_ durationMS: Int?) -> Bool {
-        guard let durationMS, durationMS > 0 else { return self == .any }
+    var milliseconds: ClosedRange<Int>? {
         let valid = 1...Int.max / 1_000
         switch self {
-        case .any: return true
+        case .any: return nil
         case .around(let seconds):
-            return valid.contains(seconds) && abs(durationMS - seconds * 1_000) <= 30_000
+            guard valid.contains(seconds) else { return nil }
+            let center = seconds * 1_000
+            return max(1, center - 30_000)...(min(Int.max - 30_000, center) + 30_000)
         case .atLeast(let seconds):
-            return valid.contains(seconds) && durationMS >= seconds * 1_000
+            guard valid.contains(seconds) else { return nil }
+            return (seconds * 1_000)...Int.max
         case .between(let lower, let upper):
-            return valid.contains(lower) && valid.contains(upper)
-                && durationMS >= lower * 1_000 && durationMS <= upper * 1_000
+            guard valid.contains(lower), valid.contains(upper), lower <= upper else { return nil }
+            return (lower * 1_000)...(upper * 1_000)
         }
+    }
+
+    public func matches(_ durationMS: Int?) -> Bool {
+        self == .any || durationMS.flatMap { milliseconds?.contains($0) } == true
     }
 }
 
@@ -64,7 +70,8 @@ public struct TrackFilters: Equatable, Sendable {
         if !year.isEmpty {
             let parts = year.split(separator: "-", omittingEmptySubsequences: false)
             guard parts.count <= 2,
-                parts.allSatisfy({ $0.utf8.count == 4 && $0.utf8.allSatisfy { (48...57).contains($0) } && $0 != "0000" }),
+                parts.allSatisfy({ $0.utf8.count == 4 && $0.utf8.allSatisfy { (48...57).contains($0) } && $0 != "0000" }
+                ),
                 let first = parts.first, let last = parts.last, first <= last
             else { return "Enter a year or an increasing range, such as 2000–2009." }
         }
@@ -87,7 +94,8 @@ public struct TrackSearch: Equatable, Sendable {
     public var filters: TrackFilters
     private var interpretation: MusicInterpretation?
 
-    public init(text: String = "", genre: String = "", duration: DurationFilter = .any, filters: TrackFilters = .init()) {
+    public init(text: String = "", genre: String = "", duration: DurationFilter = .any, filters: TrackFilters = .init())
+    {
         self.text = text
         self.genre = genre
         self.duration = duration
@@ -190,12 +198,14 @@ public struct TrackSearch: Equatable, Sendable {
 public struct TrackSearchResults: Sendable {
     public static let batchSize = 20
     public let request: TrackSearch
-    public fileprivate(set) var refreshingCache = false
+    public var localOnly: Bool { reusedPage && !usedNetwork }
+    fileprivate var usedNetwork = false
+    fileprivate var localBefore: Int64?
     public fileprivate(set) var reusedPage = false
     fileprivate var forceReload = false
-    private let duration: DurationFilter
+    fileprivate let duration: DurationFilter
     public private(set) var items: [TrackInfo] = []
-    public private(set) var examined = 0
+    public fileprivate(set) var examined = 0
     public private(set) var skipped = 0
     public private(set) var nextOffset: Int?
     public private(set) var matches = 0
@@ -205,9 +215,9 @@ public struct TrackSearchResults: Sendable {
     private var releaseDays: Set<String>?
     private var readings: [MusicQuery]
     private var reading = 0
-    private let hidden: Set<TrackID>
-    private var index: [TrackID: Int] = [:]
-    private var remaining: [SearchHit] = []
+    fileprivate let hidden: Set<TrackID>
+    fileprivate var index: [TrackID: Int] = [:]
+    fileprivate var remaining: [SearchHit] = []
 
     public init(_ request: TrackSearch, offset: Int = 0, hidden: Set<TrackID> = [], forceReload: Bool = false) {
         self.forceReload = forceReload
@@ -260,7 +270,7 @@ public struct TrackSearchResults: Sendable {
     fileprivate var query: String { request.query(for: readings[reading]) }
     fileprivate var groupedByRelease: Bool { releaseDays != nil }
     public func highlight(for album: SpotifyAlbum) -> TrackInfo? { highlights[album.id] }
-    public var canContinue: Bool { nextOffset != nil || !remaining.isEmpty }
+    public var canContinue: Bool { nextOffset != nil || localBefore != nil || !remaining.isEmpty }
     public var reachedTarget: Bool { matches >= target }
     public func info(_ id: TrackID) -> TrackInfo? { index[id].map { items[$0] } }
 
@@ -284,7 +294,7 @@ public struct TrackSearchResults: Sendable {
         }
     }
 
-    private mutating func append(_ hits: [SearchHit]) {
+    fileprivate mutating func append(_ hits: [SearchHit]) {
         for hit in hits {
             let track = hit.track
             guard index[track.id] == nil, duration.matches(track.durationMS) else { continue }
@@ -310,6 +320,37 @@ public struct TrackSearchResults: Sendable {
 }
 
 extension SpotifyClient {
+    /// Try the original Spotify order first, then matching tracks from other searches.
+    /// Local cursors never advance the Spotify offset. Only an explicit More can extend a partial local batch.
+    public func localSearch(_ initial: TrackSearchResults) throws -> TrackSearchResults? {
+        try Task.checkCancellation()
+        guard initial.canContinue, !initial.groupedByRelease, !initial.forceReload,
+            initial.request.validationIssue == nil, !initial.request.isEmpty, !initial.usedNetwork
+        else { return nil }
+        var results = initial
+        results.begin()
+        while !results.reachedTarget, let position = results.nextOffset,
+            let page = try cachedPage(results.query, offset: position)
+        {
+            results.consume(page.hits)
+            results.reusedPage = true
+        }
+        if !results.reachedTarget || (results.nextOffset == nil && results.remaining.isEmpty) {
+            let batch = try localBatch(
+                results.query, duration: results.duration, before: results.localBefore ?? .max,
+                count: max(1, results.target - results.matches),
+                excluding: Set(results.index.keys).union(results.hidden))
+            results.localBefore = batch.before
+            if !batch.items.isEmpty {
+                results.append(batch.items.map { SearchHit(track: $0, release: nil) })
+                results.examined += batch.items.count
+                results.reusedPage = true
+            }
+        }
+        guard results.reusedPage, results.matches > initial.matches || !results.canContinue else { return nil }
+        return results
+    }
+
     public func searchTracks(
         _ initial: TrackSearchResults,
         progress: @Sendable (TrackSearchResults) async -> Void = { _ in }
@@ -318,32 +359,23 @@ extension SpotifyClient {
         guard initial.canContinue else { return initial }
         let request = initial.request
         guard request.validationIssue == nil, !request.isEmpty else { throw SpotifyError.invalidRequest }
+        if let cached = try localSearch(initial) { return cached }
         var results = initial
         results.begin()
         if results.items.count != initial.items.count { await progress(results) }
-        // An older page can paint immediately. It is never the cursor for the refreshed result.
-        if results.examined == 0, !results.groupedByRelease, !results.forceReload,
-            let offset = results.nextOffset, try cachedPage(results.query, offset: offset) == nil
-        {
-            var preview = results
-            while let index = preview.nextOffset, !preview.reachedTarget,
-                let page = try cachedPage(preview.query, offset: index, allowOld: true) {
-                preview.consume(page.hits)
-            }
-            if !preview.items.isEmpty {
-                preview.refreshingCache = true
-                await progress(preview)
-            }
-        }
         while let position = results.nextOffset, !results.reachedTarget {
             try Task.checkCancellation()
             let page: SpotifyPage<SearchHit>
             if !results.groupedByRelease, !results.forceReload,
-                let cached = try cachedPage(results.query, offset: position) {
+                let cached = try cachedPage(results.query, offset: position)
+            {
                 page = cached.hits
                 results.reusedPage = true
             } else {
-                page = try await searchHits(results.query, offset: position, includeRelease: results.groupedByRelease)
+                page = try await searchHits(
+                    results.query, offset: position, includeRelease: results.groupedByRelease,
+                    replaceSearch: results.forceReload && position == 0)
+                results.usedNetwork = true
                 results.reusedPage = false
             }
             try Task.checkCancellation()

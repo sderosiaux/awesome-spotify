@@ -1,3 +1,4 @@
+import Domain
 import Foundation
 
 private struct Access: Sendable {
@@ -48,6 +49,7 @@ public actor SpotifyClient {
     private let now: @Sendable () -> Date
     private let authorize: @Sendable (PKCE) async throws -> String
     private var credentials: SpotifyCredentials?
+    public static let searchCacheDays = 180
     private var searchCache: SearchCache?
     private var cacheGeneration = UUID()
 
@@ -62,31 +64,59 @@ public actor SpotifyClient {
         try searchCache?.clear()
     }
 
-    func cachedPage(_ query: String, offset: Int, allowOld: Bool = false) throws -> SpotifyPage<TrackInfo>? {
+    func cachedPage(_ query: String, offset: Int) throws -> SpotifyPage<TrackInfo>? {
         try Task.checkCancellation()
         guard let searchCache else { return nil }
         try checkGrant()
-        return try? searchCache.read(query, offset: offset, now: now(), allowOld: allowOld)
+        return try? searchCache.read(query, offset: offset, now: now())
     }
 
-    func relatedTracks(in genre: String) throws -> [TrackInfo] {
-        guard let searchCache else { return [] }
+    func localBatch(_ query: String?, duration: DurationFilter, before: Int64 = .max, count: Int,
+                    excluding: Set<TrackID>, avoiding: Set<String> = []) throws -> SearchCache.Batch {
         try Task.checkCancellation()
+        guard let searchCache else { return .init() }
         try checkGrant()
-        return (try? searchCache.related(genre: genre, now: now())) ?? []
+        let found = try? searchCache.matches(query, duration: duration, now: now(), before: before,
+            count: count, excluding: excluding, avoiding: avoiding)
+        try Task.checkCancellation()
+        return found ?? .init()
     }
 
-    func trackPage(_ query: String, offset: Int, refresh: Bool) async throws -> SpotifyPage<TrackInfo> {
+    public func localTracks(_ query: String, duration: DurationFilter = .any, excluding: Set<TrackID> = [],
+                            avoiding: Set<String> = []) throws -> [TrackInfo] {
+        try localBatch(query, duration: duration, count: TrackSearchResults.batchSize, excluding: excluding, avoiding: avoiding).items
+    }
+
+    public func recentSearchTracks(excluding: Set<TrackID>) throws -> [TrackInfo] {
+        try localBatch(nil, duration: .any, count: TrackSearchResults.batchSize, excluding: excluding).items
+    }
+
+    func cachedGenres(for id: TrackID) throws -> [String] {
+        try Task.checkCancellation()
+        guard let searchCache else { return [] }
+        try checkGrant()
+        return (try? searchCache.genres(for: id, now: now())) ?? []
+    }
+
+    public func cachedDetails(_ ids: [TrackID]) throws -> [TrackInfo] {
+        try Task.checkCancellation()
+        guard let searchCache else { return [] }
+        try checkGrant()
+        return (try? searchCache.details(ids, now: now())) ?? []
+    }
+
+    func trackPage(_ query: String, offset: Int, refresh: Bool, replaceSearch: Bool = false) async throws -> SpotifyPage<TrackInfo> {
         if !refresh, let page = try cachedPage(query, offset: offset) { return page }
         let generation = cacheGeneration
         let page = try await fetchTrackPage(query, offset: offset)
         try Task.checkCancellation()
         if generation == cacheGeneration {
-            // Full disk or a corrupt cache must not turn a successful search into an error.
-            try? searchCache?.save(page, query: query, offset: offset, now: now())
+            // A full disk must not turn a successful search into an error.
+            try? searchCache?.save(page, query: query, offset: offset, now: now(), replaceSearch: replaceSearch)
         }
         return page
     }
+
     private var access: Access?
     private var refreshing: Task<Access, Error>?
     private var signingIn: Task<String, Error>?
