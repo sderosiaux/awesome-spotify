@@ -22,6 +22,7 @@ public struct TrackInfo: Sendable, Hashable, Identifiable, Codable {
     public var album: String?
     public var releaseYear: Int?
     public var durationMS: Int?
+    public var isrc: String?
     public var trackNumber: Int?
     public var explicit: Bool?
     /// Only meaningful within the saved tracks or playlist page that supplied it.
@@ -31,7 +32,7 @@ public struct TrackInfo: Sendable, Hashable, Identifiable, Codable {
         id: TrackID, title: String, artist: String = "", artwork: URL? = nil, thumbnail: URL? = nil,
         album: String? = nil, releaseYear: Int? = nil, durationMS: Int? = nil,
         trackNumber: Int? = nil, explicit: Bool? = nil, sourceAddedAt: Date? = nil, primaryArtist: String? = nil,
-        credits: [ArtistCredit] = []
+        credits: [ArtistCredit] = [], isrc: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -43,6 +44,7 @@ public struct TrackInfo: Sendable, Hashable, Identifiable, Codable {
         self.album = album.flatMap { $0.isEmpty ? nil : $0 }
         self.releaseYear = releaseYear.flatMap { (1...9999).contains($0) ? $0 : nil }
         self.durationMS = durationMS.flatMap { $0 > 0 ? $0 : nil }
+        self.isrc = isrc.flatMap(RecordingCode.normalized)
         self.trackNumber = trackNumber.flatMap { $0 > 0 ? $0 : nil }
         self.explicit = explicit
         self.sourceAddedAt = sourceAddedAt

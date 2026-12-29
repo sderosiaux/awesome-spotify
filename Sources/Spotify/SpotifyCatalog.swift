@@ -44,6 +44,8 @@ private struct ImageDTO: Decodable {
 
 struct TrackDTO: Decodable {
     struct Restrictions: Decodable { let reason: String? }
+    struct Codes: Decodable { let isrc: String? }
+    let externalIds: Codes?
     let type: String
     let id: String?
     let name: String?
@@ -68,7 +70,7 @@ struct TrackDTO: Decodable {
             id: trackID, title: name, artist: artists?.map(\.name).joined(separator: ", ") ?? "",
             artwork: artwork?.first, thumbnail: artwork?.last, album: album?.name,
             releaseYear: year, durationMS: durationMs, trackNumber: trackNumber, explicit: explicit,
-            credits: artists ?? [])
+            credits: artists ?? [], isrc: externalIds?.isrc)
     }
 
     func listed(addedAt: String?) -> TrackInfo? {

@@ -42,6 +42,10 @@ struct Sidebar: View {
                     },
                     set: { location in
                         guard let location else { return }
+                        if location.stage == .moments {
+                            model.showMoments()
+                            return
+                        }
                         if location.stage == .albums {
                             model.showAlbums()
                             return
@@ -66,6 +70,11 @@ struct Sidebar: View {
                     if model.spotify.connected { item(.search) }
                     Label("Now Playing", systemImage: "waveform")
                         .tag(Location(source: .all, stage: .nowPlaying))
+                    if model.spotify.connected {
+                        Label("Moments", systemImage: "waveform.badge.magnifyingglass")
+                            .tag(Location(source: .all, stage: .moments))
+                            .help("Explore from a point in a track or replay a saved moment (⌘6)")
+                    }
                     if model.offersPicks {
                         Label("Cadence Picks", systemImage: "sparkles")
                             .tag(Location(source: .all, stage: .picks))

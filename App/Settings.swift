@@ -106,7 +106,7 @@ struct CadenceSettings: View {
             }
         } message: {
             Text(
-                "Deletes the saved credential, cached Spotify content, Spotify source pins and tracks added only through Spotify, including edits to those tracks. Pasted links, tags and smart playlists remain. Undo history will be cleared."
+                "Deletes the saved credential, cached Spotify content, moments, sound profiles, Spotify source pins and tracks added only through Spotify, including edits to those tracks. Pasted links, tags and smart playlists remain. Undo history will be cleared."
             )
         }
         .confirmationDialog(model.demo ? "Reset demo library?" : "Erase the personal library?", isPresented: $erasing) {
@@ -117,7 +117,7 @@ struct CadenceSettings: View {
             Text(
                 model.demo
                     ? "Replace all demo edits with the original sample tracks. This can’t be undone."
-                    : "This permanently removes personal links, labels, tags, playlists, snoozes, pins and undo history. Spotify authorization stays in Keychain until you disconnect."
+                    : "This permanently removes personal links, labels, tags, playlists, snoozes, pins, moments, sound profiles and undo history. Spotify authorization stays in Keychain until you disconnect."
             )
         }
     }

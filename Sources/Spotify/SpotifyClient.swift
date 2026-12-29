@@ -94,7 +94,7 @@ public actor SpotifyClient {
         try localBatch(nil, duration: .any, count: TrackSearchResults.batchSize, excluding: excluding).items
     }
 
-    func cachedGenres(for id: TrackID) throws -> [String] {
+    public func cachedGenres(for id: TrackID) throws -> [String] {
         try Task.checkCancellation()
         guard let searchCache else { return [] }
         try checkGrant()

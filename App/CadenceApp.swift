@@ -152,14 +152,16 @@ struct MainWindow: View {
                     } else {
                         GeometryReader { available in
                             VStack(spacing: 0) {
-                                CommandBar(model: model)
+                                if model.stage != .moments { CommandBar(model: model) }
                                 if model.source.isProviderSource && model.source != .search && model.stage == .library
                                     && !pagingInToolbar
                                 {
                                     BrowseBar(model: model)
                                 }
                                 VStack(spacing: 0) {
-                                    if model.stage == .albums {
+                                    if model.stage == .moments {
+                                        MomentView(model: model)
+                                    } else if model.stage == .albums {
                                         AlbumDiscoveryView(model: model)
                                     } else if model.stage == .library && model.source.isProviderSource
                                         && model.spotify.results.isEmpty && !model.exploreHome
@@ -180,7 +182,22 @@ struct MainWindow: View {
                                 }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .overlay(alignment: .bottom) {
-                                    if let notice = model.reactionNotice {
+                                    if let point = model.moments.captured {
+                                        Button("Loved at \(point.clock) · Explore", systemImage: "heart.fill") {
+                                            if let track = model.info(for: point.track) {
+                                                model.showMoments(track, position: point.milliseconds)
+                                            }
+                                            model.moments.captured = nil
+                                        }
+                                        .buttonStyle(PressStyle(selected: true))
+                                        .background(Ink.paper, in: Capsule())
+                                        .shadow(color: Ink.shadow, radius: 7, y: 3)
+                                        .padding(.bottom, 10)
+                                        .task(id: point) {
+                                            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                                            if model.moments.captured == point { model.moments.captured = nil }
+                                        }
+                                    } else if let notice = model.reactionNotice {
                                         HStack {
                                             Label(notice.message, systemImage: "checkmark.circle.fill")
                                             Button("Undo", action: model.undo).disabled(!model.snapshot.canUndo)
@@ -206,7 +223,10 @@ struct MainWindow: View {
                 .navigationSubtitle(subtitle)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
-                        if model.exploring {
+                        if model.stage == .moments, !model.moments.history.isEmpty {
+                            Button("Previous moment", systemImage: "chevron.left") { model.moments.back() }
+                                .labelStyle(.titleAndIcon)
+                        } else if model.exploring {
                             Button("Start over", systemImage: "arrow.counterclockwise") {
                                 model.navigate(to: model.demo ? .all : .search)
                             }.help("Start from your music again")
@@ -282,6 +302,7 @@ struct MainWindow: View {
     }
 
     private var subtitle: String {
+        if model.stage == .moments { return "Saved on this Mac" }
         if model.exploreHome { return "" }
         if model.stage == .albums { return model.spotify.albums.shelf.rawValue }
         if model.stage == .picks { return "From your Loves and Passes" }

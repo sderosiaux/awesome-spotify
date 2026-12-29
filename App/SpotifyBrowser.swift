@@ -26,6 +26,7 @@ final class SpotifyBrowser {
     private(set) var picks = PickSession()
     private(set) var albums = AlbumBrowser()
     private(set) var discovery = DiscoverySession()
+    let moments = MomentSession()
     var binding: SpotifyConnection?
     var connected = false
     var signingIn = false

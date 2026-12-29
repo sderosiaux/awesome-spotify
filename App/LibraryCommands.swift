@@ -34,6 +34,11 @@ struct LibraryCommands: Commands {
                 .keyboardShortcut("4").disabled(!model.offersPicks || model.sheet != nil)
             Button("Discover Albums") { model.showAlbums() }
                 .keyboardShortcut("5").disabled(!model.spotify.connected || model.sheet != nil)
+            Button("Explore This Moment") { model.showMoments() }
+                .keyboardShortcut("6").disabled(!model.spotify.connected || model.sheet != nil)
+            Button("Love This Moment") { model.lovePlayingMoment() }
+                .keyboardShortcut("6", modifiers: [.command, .option])
+                .disabled(!model.spotify.connected || model.player.state.progressMS == nil || model.moments.saving || model.sheet != nil)
             Divider()
             Button("Undo Library Edit", action: model.undo).disabled(!model.snapshot.canUndo || model.sheet != nil)
             Button("Redo Library Edit", action: model.redo).disabled(!model.snapshot.canRedo || model.sheet != nil)
@@ -61,7 +66,7 @@ extension Workspace {
         panel.message =
             raw
             ? "Choose a new file name for a complete database copy."
-            : "Includes personal links and edits. Spotify-sourced entries, artwork and credentials are excluded."
+                : "Includes personal links and edits. Spotify-sourced entries, moments, sound profiles, artwork and credentials are excluded."
         panel.allowedContentTypes = raw ? [.database] : [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {

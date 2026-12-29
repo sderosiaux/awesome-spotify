@@ -233,6 +233,13 @@ struct Transport: View {
             HStack(spacing: mini ? 14 : 10) {
                 if let track = player.state.track {
                     current(track).frame(minWidth: mini ? 0 : min(150, width * 0.23), alignment: .leading)
+                    if model.spotify.connected, !mini, player.state.progressMS != nil {
+                        Button("Explore this moment", systemImage: "waveform.badge.magnifyingglass") {
+                            if NSEvent.modifierFlags.contains(.option) { model.lovePlayingMoment() }
+                            else { model.showMoments(track) }
+                        }.labelStyle(.iconOnly).foregroundStyle(Ink.action)
+                            .help("Explore this moment (⌘6). Option-click to love it here (⌥⌘6).")
+                    }
                     if !mini, width > 540, let entry = model.entry(for: track) {
                         Button(
                             entry.reaction == .love ? "Remove from Loved" : "Love this track",

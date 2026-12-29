@@ -10,7 +10,11 @@ Follow a Spotify mix in **Now Playing** (⌘3). **Love** (L), **Later** (B) and 
 
 Open **Cadence Picks** (⌘4) for new tracks, or choose **Picks** to sort the undecided tracks in the current view. Love a remix and pass on the original mixes by that artist, and Cadence puts their remixes first. It matches artist credits and version labels using up to 50 Loves and Passes. **Later** sets a track aside without influencing the order. Your Spotify queue keeps its order.
 
-Press **⌘K** from any main view. Try `quiet trance 8 min` for tracks between 7:30 and 8:30. Click a cover and try `plus planant`, `mélange avec du post-rock` or **… → Blend**. Cadence keeps the duration and brings tracks that matched multiple searches to the front. The note beside each song tells you how it surfaced. These are catalog matches. Cadence cannot measure how a recording sounds.
+Press **⌘K** from any main view. Try `quiet trance 8 min` for tracks between 7:30 and 8:30. Click a cover and try `plus planant`, `mélange avec du post-rock` or **… → Blend**. Cadence keeps the duration and brings tracks that matched multiple searches to the front. The note beside each song tells you how it surfaced. Catalog suggestions use search results. Cadence never records or analyzes the Spotify stream.
+
+When the bass comes back at 4:21, press **⌥⌘6** to save that moment without leaving the page. Press **⌘6** to explore from the current position. You can describe a moment you love or pick **Drop** to find other drops you've marked. Click the saved cover to hear the lead-in from 4:14 on Spotify Connect. A **Pass** here applies only to that passage.
+
+If you have your own file of the same recording, choose **… → Analyze my copy** in Moments. Cadence estimates the tempo and compares changes in the sound with other tracks you've analyzed. It saves a profile on this Mac without copying the audio. Check the edition yourself when the file has no recording code. Only saved moments and matches between analyzed tracks can suggest a start time.
 
 **More like this** follows artists, collaborators, titles and related styles. **Less like this** leaves those artists out of the current exploration without adding a Pass. Type `goto shoegaze` to start fresh. Use **⌘[** and **⌘]** to revisit recent selections without changing playback. Cadence keeps up to 16 steps in memory for this session.
 
@@ -111,7 +115,7 @@ A 403 can indicate account, source or device restrictions. For a 429, Cadence ob
 
 Track searches have no per-result expiry or scheduled refresh. Cadence clears the temporary cache when Spotify authorization expires or is revoked. A track found in two genres links them in Explore. The cache contains no audio and macOS may reclaim the space. Empty it in **Settings → Library → Clear Search Cache**.
 
-**Disconnect Spotify** removes the credential, account binding, cache, Spotify pins and entries added only through Spotify, including edits on those entries. Backups also exclude these entries. To keep one independently, paste its link before backing up or disconnecting. **Erase Local Data** clears the personal library and search cache and leaves authorization in Keychain. Both actions clear undo history. The personal and demo libraries live in `~/Library/Application Support/Cadence/`.
+**Disconnect Spotify** removes the credential, account binding, cache, Spotify pins and entries added only through Spotify, including edits on those entries. Backups also exclude these entries. To keep one independently, paste its link before backing up or disconnecting. **Erase Local Data** clears the personal library and search cache and leaves authorization in Keychain. Both actions clear undo history, moments and sound profiles. Backups exclude moments and sound profiles. The personal and demo libraries live in `~/Library/Application Support/Cadence/`.
 
 ## Verification
 

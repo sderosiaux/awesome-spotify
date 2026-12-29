@@ -6,7 +6,7 @@ import Spotify
 import Storage
 import SwiftUI
 
-enum ListeningStage { case library, nowPlaying, picks, albums, discovery }
+enum ListeningStage { case library, nowPlaying, picks, albums, discovery, moments }
 
 enum Sheet: Identifiable {
     case paste(String)
@@ -107,7 +107,7 @@ final class Workspace {
         if let artist { spotify.albums.show(.appearsOn, artist: artist, in: spotify) }
     }
 
-    var returnStage: ListeningStage { stage == .albums ? albumOrigin : .library }
+    var returnStage: ListeningStage { stage == .moments ? moments.origin : stage == .albums ? albumOrigin : .library }
 
     var following: Bool { stage == .nowPlaying }
     var offersPicks: Bool { demo || spotify.connected }
@@ -119,6 +119,7 @@ final class Workspace {
         case .picks: "Cadence Picks"
         case .albums: "Discover Albums"
         case .discovery: "Explore"
+        case .moments: "Moments"
         }
     }
     var focusPlayback = 0
@@ -226,14 +227,21 @@ final class Workspace {
                     || initial.library.pins.contains(where: \.isProviderSource)
                 if defaults.bool(forKey: "spotify-linked") || hasProviderData {
                     await browser.restore()
-                    if browser.binding != nil { await browser.enableCache(at: searchCacheURL) }
+                    if let grant = browser.binding {
+                        await browser.enableCache(at: searchCacheURL)
+                        await browser.moments.open(url: momentURL, account: grant.accountID)
+                    }
                     if browser.binding == nil && browser.setupError == nil {
+                        if FileManager.default.fileExists(atPath: momentURL.path) {
+                            try await MomentStore(at: momentURL).erase()
+                        }
                         if hasProviderData { initial = try await newStore.disconnect() }
                         defaults.removeObject(forKey: "spotify-linked")
                     }
                 }
             }
             timer?.cancel()
+            try await moments.clear()
             spotify.clearContent()
             spotify = browser
             demo = requested
@@ -519,6 +527,8 @@ final class Workspace {
             }
             let grant = try await spotify.client.connect(clientID: clientID, port: port, features: features)
             defaults.set(true, forKey: "spotify-linked")
+            try await moments.clear()
+            await moments.open(url: momentURL, account: grant.accountID)
             spotify.clearContent()
             spotify.binding = grant
             await spotify.enableCache(at: searchCacheURL)
@@ -535,6 +545,7 @@ final class Workspace {
         defer { loading = false }
         await pending?.value
         do {
+            try await moments.clear(erasing: momentURL)
             snapshot = try await store.disconnect()
             spotify.clearContent()
             spotify.connected = false
@@ -559,6 +570,8 @@ final class Workspace {
                 snapshot = try await store.resetDemo(to: Demo.library(at: Date()))
             } else {
                 try await spotify.client.clearSearchCache()
+                try await moments.clear(erasing: momentURL)
+                if let account = spotify.binding?.accountID { await moments.open(url: momentURL, account: account) }
                 snapshot = try await store.erase()
             }
             player = Player(demo: demo)

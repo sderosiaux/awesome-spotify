@@ -1,5 +1,13 @@
 import Foundation
 
+public enum RecordingCode {
+    public static func normalized(_ value: String) -> String? {
+        let code = value.cleanedName.uppercased().replacingOccurrences(of: "-", with: "")
+        guard code.wholeMatch(of: #/[A-Z]{2}[A-Z0-9]{3}[0-9]{7}/#) != nil else { return nil }
+        return code
+    }
+}
+
 public struct TrackID: Hashable, Sendable, Codable {
     public let rawValue: String
 

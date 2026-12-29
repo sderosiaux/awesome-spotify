@@ -206,7 +206,7 @@ extension Workspace {
             }
         case .picks: page.tracks = pickRules.rank(spotify.picks.batch).map(\.track)
         case .albums: page.tracks = spotify.albums.tracks
-        case .nowPlaying, .discovery: break
+        case .nowPlaying, .discovery, .moments: break
         }
         if let anchor, !page.tracks.contains(where: { $0.id == anchor.id }) { page.tracks.insert(anchor, at: 0) }
         return page

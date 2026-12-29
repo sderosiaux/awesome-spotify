@@ -46,6 +46,11 @@ struct StartTimeActions: View {
     let track: TrackInfo
 
     var body: some View {
+        if model.spotify.connected, track.durationMS != nil {
+            Button("Explore a moment…", systemImage: "waveform.badge.magnifyingglass") {
+                model.showMoments(track)
+            }
+        }
         if model.spotify.hasPlayback, let duration = track.durationMS, duration > 1000 {
             if model.canSkipIntro(track) {
                 Button("Play at 2:00", systemImage: "forward.end.fill") {

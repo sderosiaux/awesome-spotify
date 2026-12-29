@@ -33,6 +33,8 @@
 		9D66242AE5DBFD6F3782DDF4 /* ListeningView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 235F53D80AE4657F8272EADE /* ListeningView.swift */; };
 		FA7722B2E8A1BE6BFC1EF848 /* Explore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9859AE5B26FA806302DE5A /* Explore.swift */; };
 		9823949735CBC591FDD71218 /* PlaybackProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A61CE34BBD5E0A79094313 /* PlaybackProgress.swift */; };
+		B313F2062EC14669AD5759F2 /* MomentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2822D45D589241ADB021410F /* MomentView.swift */; };
+		DACF7A094D2D4ABE9BE3388E /* MomentSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95A9689332C044A7B1CA45B8 /* MomentSession.swift */; };
 		D9383D431EE6340BAAD808B9 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2336ABA33A591DB272E55444 /* Workspace.swift */; };
 		DA7040B3E133617F68EBA21A /* SpotifyBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5184719AA73E951FC865F272 /* SpotifyBrowser.swift */; };
 		E2D13D00C657A46E792B907F /* CadenceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB7A7B3430CC7FDCB959535 /* CadenceUITests.swift */; };
@@ -63,6 +65,8 @@
 		235F53D80AE4657F8272EADE /* ListeningView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListeningView.swift; sourceTree = "<group>"; };
 		4A9859AE5B26FA806302DE5A /* Explore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Explore.swift; sourceTree = "<group>"; };
 		E2A61CE34BBD5E0A79094313 /* PlaybackProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackProgress.swift; sourceTree = "<group>"; };
+		2822D45D589241ADB021410F /* MomentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MomentView.swift; sourceTree = "<group>"; };
+		95A9689332C044A7B1CA45B8 /* MomentSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MomentSession.swift; sourceTree = "<group>"; };
 		2336ABA33A591DB272E55444 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		2747B5C0BD75EFECA1D2569B /* Cadence.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cadence.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2853B8D1FE336FB781CDD2CD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -138,6 +142,8 @@
 				235F53D80AE4657F8272EADE /* ListeningView.swift */,
 				4A9859AE5B26FA806302DE5A /* Explore.swift */,
 				E2A61CE34BBD5E0A79094313 /* PlaybackProgress.swift */,
+				2822D45D589241ADB021410F /* MomentView.swift */,
+				95A9689332C044A7B1CA45B8 /* MomentSession.swift */,
 				2336ABA33A591DB272E55444 /* Workspace.swift */,
 			);
 			path = App;
@@ -291,6 +297,8 @@
 				9D66242AE5DBFD6F3782DDF4 /* ListeningView.swift in Sources */,
 				FA7722B2E8A1BE6BFC1EF848 /* Explore.swift in Sources */,
 				9823949735CBC591FDD71218 /* PlaybackProgress.swift in Sources */,
+				B313F2062EC14669AD5759F2 /* MomentView.swift in Sources */,
+				DACF7A094D2D4ABE9BE3388E /* MomentSession.swift in Sources */,
 				D9383D431EE6340BAAD808B9 /* Workspace.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
