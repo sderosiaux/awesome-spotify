@@ -1,7 +1,7 @@
 import Domain
 import Foundation
 
-public struct ArtistCredit: Hashable, Sendable, Decodable {
+public struct ArtistCredit: Hashable, Sendable, Codable {
     public let id: String?
     public let name: String
 
@@ -11,7 +11,7 @@ public struct ArtistCredit: Hashable, Sendable, Decodable {
     }
 }
 
-public struct TrackInfo: Sendable, Hashable, Identifiable {
+public struct TrackInfo: Sendable, Hashable, Identifiable, Codable {
     public let id: TrackID
     public var title: String
     public var artist: String

@@ -10,6 +10,7 @@ struct CadenceApp: App {
     var body: some Scene {
         Window("Cadence", id: "library") {
             MainWindow(model: model)
+                .preferredColorScheme(.light)
                 .frame(minWidth: 660, minHeight: 460)
                 .task {
                     delegate.model = model
@@ -123,7 +124,7 @@ struct MainWindow: View {
     var body: some View {
         GeometryReader { geometry in
             let wide =
-                model.stage == .library
+                model.stage == .library && !model.exploreHome
                 && geometry.size.width >= inspectorWidth + (split == .detailOnly ? 0 : sidebarWidth) + 640
             NavigationSplitView(columnVisibility: $split) {
                 Sidebar(model: model)
@@ -161,10 +162,10 @@ struct MainWindow: View {
                                     if model.stage == .albums {
                                         AlbumDiscoveryView(model: model)
                                     } else if model.stage == .library && model.source.isProviderSource
-                                        && model.spotify.results.isEmpty
+                                        && model.spotify.results.isEmpty && !model.exploreHome
                                     {
                                         ProviderContent(model: model)
-                                    } else if model.tableMode && model.stage == .library {
+                                    } else if model.tableMode && model.stage == .library && !model.exploreHome {
                                         actions(width: available.size.width)
                                         Divider()
                                         TrackTable(model: model, width: available.size.width)
@@ -173,7 +174,8 @@ struct MainWindow: View {
                                             .id(
                                                 ListeningLocation(
                                                     source: model.source, stage: model.stage,
-                                                    page: model.exploring ? model.trail.current.id : nil))
+                                                    page: model.exploring ? model.trail.current.id
+                                                    : model.source == .search ? model.spotify.searchID : nil))
                                     }
                                 }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -204,11 +206,15 @@ struct MainWindow: View {
                 .navigationSubtitle(subtitle)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
-                        if model.stage != .library {
+                        if model.exploring {
+                            Button("Start over", systemImage: "arrow.counterclockwise") {
+                                model.navigate(to: model.demo ? .all : .search)
+                            }.help("Start from your music again")
+                        } else if model.stage != .library {
                             Button("Back to \(model.title(for: model.returnStage))", systemImage: "chevron.left") {
                                 model.stage = model.returnStage
                             }.labelStyle(.titleAndIcon)
-                        } else if model.source != .playlists || model.spotify.playlist != nil {
+                        } else if !model.exploreHome && (model.source != .playlists || model.spotify.playlist != nil) {
                             Picker("View", selection: $model.tableMode) {
                                 Label("Listen", systemImage: "waveform").tag(false)
                                 Label("Table", systemImage: "tablecells").tag(true)
@@ -273,9 +279,14 @@ struct MainWindow: View {
             openSettings()
         }
         .onChange(of: model.spotify.results) { model.refresh() }
+        .onChange(of: model.spotify.showingCachedResults) { _, cached in
+            // A fresh page can have the same identifiers and updated metadata.
+            if !cached && model.source == .search { model.refresh() }
+        }
     }
 
     private var subtitle: String {
+        if model.exploreHome { return "" }
         if model.stage == .albums { return model.spotify.albums.shelf.rawValue }
         if model.stage == .picks { return "From your Loves and Passes" }
         if model.exploring { return model.trail.current.title }

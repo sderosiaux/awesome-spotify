@@ -199,3 +199,26 @@ struct PressStyle: ButtonStyle {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hover)
     }
 }
+
+extension Ink {
+    struct SoundColor {
+        let text: Color
+        let line: Color
+        let wash: Color
+    }
+
+    private static func swatch(_ value: Int) -> Color { tone(value, value) }
+    static let sounds = [
+        SoundColor(text: swatch(0x126661), line: swatch(0x37ADA1), wash: swatch(0xB4E8D9)),
+        SoundColor(text: swatch(0xAD3422), line: swatch(0xEB6842), wash: swatch(0xFFD1AB)),
+        SoundColor(text: swatch(0x31548D), line: swatch(0x608BDF), wash: swatch(0xC0DDF9)),
+        SoundColor(text: swatch(0x703C86), line: swatch(0xAD6CC0), wash: swatch(0xEBC6F1)),
+    ]
+    static let mapSpacing: CGFloat = 16
+    static let pathMotion: Animation = .easeOut(duration: 0.2)
+    static func moodFont(small: Bool) -> Font {
+        .system(size: small ? 20 : 27, weight: .semibold, design: .serif)
+    }
+    static let mapLabel = Font.system(size: 11, weight: .bold)
+    static let mapDetail = Font.system(size: 13, weight: .medium)
+}

@@ -18,6 +18,8 @@ struct DiscoveryPage: Identifiable {
     var duration: DurationFilter = .any
     var filters = TrackFilters()
     var issue: String?
+    var deck: ListeningDeck?
+    var colorIndex: Int?
 }
 
 @Observable @MainActor
@@ -26,6 +28,10 @@ final class DiscoverySession {
     private(set) var next: [DiscoveryPage] = []
     private(set) var current = DiscoveryPage(title: "Explore")
     private(set) var loading = false
+    var home: [TrackInfo] = []
+    var homeIssue: String?
+    var ready = false
+    var deck: ListeningDeck?
     @ObservationIgnored private var work: Task<Void, Never>?
 
     func cancel() {
@@ -49,11 +55,19 @@ final class DiscoverySession {
             if forward { previous.append(page) } else { next.append(page) }
         }
         current = destination
+        deck = destination.deck
         return true
+    }
+
+    func visit(_ page: DiscoveryPage, leaving origin: DiscoveryPage?) {
+        save(origin)
+        current = page
+        deck = nil
     }
 
     func start(_ turn: MusicTurn, from page: DiscoveryPage, anchor: TrackInfo?, in model: Workspace) {
         save(page)
+        deck = nil
         let anchorName = anchor?.title ?? page.title
         var prompts = page.prompts
         let title: String
@@ -151,25 +165,31 @@ extension Workspace {
     var exploring: Bool { stage == .discovery }
     var canTravel: Bool { exploring || (stage == .library && source == .search) }
 
+    var exploreHome: Bool { stage == .library && source == .search && spotify.search.isEmpty }
+    var musicMap: Bool { canTravel || (following && spotify.connected && player.state.track != nil) }
+
     func listeningPage(focus: TrackInfo? = nil) -> DiscoveryPage? {
-        guard spotify.connected else { return nil }
-        let anchor = focus ?? commandEntries.first.flatMap { info(for: $0.trackID) }
+        guard spotify.connected || demo else { return nil }
+        let id = focus?.id ?? commandEntries.first?.trackID
+        let anchor = focus ?? id.flatMap { info(for: $0) }
+        let deck = trail.deck.flatMap { $0.anchor == id ? $0 : nil }
         if exploring {
             var page = trail.current
-            page.focus = anchor?.id ?? page.focus
+            page.focus = id ?? page.focus
+            page.deck = deck
             if let focus = page.focus, let genre = page.origins[focus] { page.genre = genre }
             return page
         }
-        var page = DiscoveryPage(title: stageTitle, focus: anchor?.id)
+        var page = DiscoveryPage(title: stageTitle, focus: id, deck: deck)
         switch stage {
         case .library:
-            page.tracks = songs.prefix(60).compactMap(\.info)
+            page.tracks = exploreHome ? trail.home : songs.prefix(60).compactMap(\.info)
             if source == .search {
                 if let phrase = spotify.search.modelInput { page.prompts = [phrase] }
                 page.genre = spotify.searchResults?.detectedGenre
                 page.duration = spotify.search.effectiveDuration
                 page.filters = spotify.search.filters
-                page.title = spotify.search.text.cleanedName.isEmpty ? stageTitle : spotify.search.text
+                page.title = exploreHome ? "Your music" : spotify.search.text.cleanedName.isEmpty ? stageTitle : spotify.search.text
             }
         case .picks: page.tracks = pickRules.rank(spotify.picks.batch).map(\.track)
         case .albums: page.tracks = spotify.albums.tracks
@@ -179,8 +199,46 @@ extension Workspace {
         return page
     }
 
-    func steer(_ turn: MusicTurn, from track: TrackInfo? = nil) {
+    func explore(from track: TrackInfo) {
         guard let page = listeningPage(focus: track) else { return }
+        trail.visit(page, leaving: nil)
+        stage = .discovery
+        focusedEntry = nil
+        focusTable += 1
+    }
+
+    func liftDuration(from track: TrackInfo) {
+        guard let origin = listeningPage(focus: track) else { return }
+        let page = DiscoveryPage(
+            title: origin.title, tracks: origin.tracks, focus: track.id, reasons: origin.reasons,
+            origins: origin.origins, prompts: origin.prompts, genre: origin.genre, avoid: origin.avoid,
+            filters: origin.filters, colorIndex: origin.colorIndex)
+        trail.visit(page, leaving: origin)
+        stage = .discovery
+    }
+
+    func follow(_ mix: DirectionMix, colorIndex: Int, from anchor: TrackInfo) {
+        guard let track = mix.tracks.first, let origin = listeningPage(focus: anchor) else { return }
+        let page = DiscoveryPage(
+            title: mix.title + " · " + mix.detail, tracks: mix.tracks, focus: track.id,
+            prompts: mix.genre.map { [$0] } ?? [], genre: mix.genre, avoid: origin.avoid,
+            duration: origin.duration, filters: origin.filters, colorIndex: colorIndex)
+        trail.visit(page, leaving: origin)
+        spotify.cache(mix.tracks)
+        stage = .discovery
+        focusedEntry = nil
+        focusTable += 1
+        if player.state.track?.id != track.id || !player.state.isPlaying {
+            playOrPause(track.id, info: track)
+        }
+    }
+
+    func steer(_ turn: MusicTurn, from track: TrackInfo? = nil) {
+        guard spotify.connected, var page = listeningPage(focus: track) else { return }
+        if page.genre == nil, let basis = page.deck?.basis {
+            page.genre = basis
+            if page.prompts.isEmpty { page.prompts = [basis] }
+        }
         let anchor = track ?? page.tracks.first { $0.id == page.focus } ?? page.tracks.first
         stage = .discovery
         trail.start(turn, from: page, anchor: anchor, in: self)
@@ -188,8 +246,14 @@ extension Workspace {
         focusTable += 1
     }
 
-    func travel(forward: Bool) {
-        guard canTravel, trail.move(forward: forward, leaving: listeningPage()) else { return }
+    func travel(forward: Bool, to id: UUID? = nil) {
+        guard canTravel else { return }
+        if let id, !(forward ? trail.next : trail.previous).contains(where: { $0.id == id }) { return }
+        var leaving = listeningPage()
+        repeat {
+            guard trail.move(forward: forward, leaving: leaving) else { return }
+            leaving = trail.current
+        } while id != nil && trail.current.id != id
         stage = .discovery
         focusedEntry = nil
         spotify.cache(trail.current.tracks)

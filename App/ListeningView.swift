@@ -23,10 +23,12 @@ struct ListeningView: View {
     private var player: Player { model.player }
     private var picks: PickSession { model.spotify.picks }
     private var exploring: Bool { model.exploring && branch == nil }
+    private var home: Bool { model.exploreHome && branch == nil }
     private var catalog: Bool { model.stage == .picks && branch == nil }
     private var picking: Bool { catalog || (showFilter && filter == .picks) }
     private var showFilter: Bool {
         if branch != nil { return true }
+        if home { return false }
         if model.stage != .library || model.source == .snoozed { return false }
         if case .reaction = model.source { return false }
         return true
@@ -39,6 +41,7 @@ struct ListeningView: View {
 
     private var page: (songs: [Song], reasons: [TrackID: String]) {
         if model.following && branch == nil { return ([], [:]) }
+        if home { return (model.trail.home.map(model.song).filter(ListeningFilter.explore.includes), [:]) }
         if exploring {
             let page = model.trail.current
             return (page.tracks.map(model.song).filter(ListeningFilter.explore.includes), page.reasons)
@@ -65,6 +68,7 @@ struct ListeningView: View {
     }
 
     private func selected(in songs: [Song]) -> Song? {
+        if home { return songs.first { $0.entry.trackID == preview } ?? songs.first }
         if exploring {
             return songs.first { $0.entry.trackID == (preview ?? model.trail.current.focus) } ?? songs.first
         }
@@ -94,7 +98,15 @@ struct ListeningView: View {
             let side = min(310, max(180, min(width * 0.295, geometry.size.height * 0.43)))
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let current, !catalog || hasLove {
+                    if let current, let track = current.info, model.musicMap, branch == nil {
+                        MusicMap(
+                            model: model, song: current, track: track, reason: reasons[track.id],
+                            size: geometry.size, inset: inset, play: { play(current) },
+                            explore: { explore($0) },
+                            playFromHere: songs.count > 1 && player.adapter.capabilities.selectionLimit > 1
+                                ? { player.playAll(songs, startingAt: current.id) } : nil)
+                            .id(track.id)
+                    } else if let current, !catalog || hasLove {
                         hero(
                             current, songs: songs, reason: reasons[current.entry.trackID], width: width - 2 * inset,
                             side: side
@@ -106,7 +118,20 @@ struct ListeningView: View {
                             ListeningBackdrop().padding(.bottom, -20)
                         }
                     }
-                    if exploring && songs.isEmpty {
+                    if home, songs.isEmpty {
+                        if model.trail.ready {
+                            ContentUnavailableView {
+                                Label("Pick a new starting point", systemImage: "opticaldisc")
+                            } description: {
+                                Text(model.trail.homeIssue ?? "Search for a song or choose another track from your library.")
+                            } actions: {
+                                Button("Search") { model.focusSearch += 1 }
+                                Button("Reload") { Task { await model.trail.prepareHome(in: model, reload: true) } }
+                            }.frame(minHeight: geometry.size.height)
+                        } else {
+                            MapLoading(width: width, height: geometry.size.height)
+                        }
+                    } else if exploring && songs.isEmpty {
                         if model.trail.loading {
                             ProgressView("Finding a new direction…").frame(maxWidth: .infinity, minHeight: 200)
                         } else {
@@ -125,9 +150,15 @@ struct ListeningView: View {
                         }
                     } else if catalog && !hasLove {
                         PickPrompt(model: model)
-                    } else if exploring || catalog || branch != nil || (!model.following && !model.songs.isEmpty) {
-                        shelf(songs, current: current, width: width, inset: inset)
-                            .padding(.top, current == nil ? 25 : 0)
+                    } else if home || exploring || catalog || branch != nil || (!model.following && !model.songs.isEmpty) {
+                        if home, let issue = model.trail.homeIssue {
+                            Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(Ink.quiet)
+                                .padding(.horizontal, inset).padding(.bottom, 12)
+                        }
+                        if !(home || exploring) || songs.count > 1 || model.trail.loading || model.trail.current.issue != nil {
+                            shelf(songs, current: current, width: width, inset: inset)
+                                .padding(.top, current == nil ? 25 : 0)
+                        }
                     } else if !model.following, model.source == .all, model.filter.isEmpty,
                         !model.demo, model.library.entries.isEmpty
                     {
@@ -144,6 +175,7 @@ struct ListeningView: View {
             .foregroundStyle(Ink.type)
         }
         .focusable().focusEffectDisabled().focused($focused)
+        .task(id: home) { if home { await model.trail.prepareHome(in: model) } }
         .onKeyPress(phases: .down) { key in
             guard focused, model.sheet == nil, key.modifiers.intersection([.command, .option, .control, .shift]).isEmpty
             else { return .ignored }
@@ -185,7 +217,7 @@ struct ListeningView: View {
             return .handled
         }
         .onChange(of: model.focusTable, initial: true) { old, new in
-            if old != new || model.source != .search || model.stage != .library { focused = true }
+            if old != new || model.source != .search || model.stage != .library || home { focused = true }
         }
         .onChange(of: current?.entry.trackID, initial: true) {
             model.focusedEntry = current?.entry
@@ -194,7 +226,7 @@ struct ListeningView: View {
                 return
             }
             if let index = songs.firstIndex(where: { $0.entry.trackID == current.entry.trackID }) { lastIndex = index }
-            guard !picking, !exploring else { return }
+            guard !picking, !exploring, !home else { return }
             if branch == nil, !model.following, model.selection != [current.id] {
                 model.selection = [current.id]
             } else if branch != nil, preview != nil {
@@ -236,7 +268,7 @@ struct ListeningView: View {
         focused = true
         if picking {
             pickFocus = song.entry.trackID
-        } else if branch != nil || exploring {
+        } else if branch != nil || exploring || home {
             preview = song.entry.trackID
         } else {
             model.selection = [song.id]
@@ -310,8 +342,9 @@ struct ListeningView: View {
     @ViewBuilder
     private func shelf(_ songs: [Song], current: Song?, width: CGFloat, inset: CGFloat) -> some View {
         let title =
-            exploring
-            ? model.trail.current.title
+            home ? "Your starting points"
+            : exploring ? model.trail.current.title
+            : model.source == .search && branch == nil && !catalog ? "Search results"
             : catalog ? "Cadence Picks" : branch?.name ?? (model.spotify.playlist?.name ?? model.title(model.source))
         let space = width - inset * 2
         let count = max(2, Int((space + 18) / 151))
@@ -578,22 +611,10 @@ private struct Spotlight: View {
                     .accessibilityLabel("Track actions").help("Queue, start time, versions, tags and more")
                 }
             }.padding(.top, 16)
-            if let info = song.info, model.spotify.connected {
-                HStack(spacing: width < 310 ? 11 : 19) {
-                    Button(width < 340 ? "More" : "More like this", systemImage: "plus.magnifyingglass") {
-                        model.steer(.closer, from: info)
-                    }
-                    .help("Explore nearby sounds, artists and versions without changing your rating")
-                    Button(width < 340 ? "Less" : "Less like this", systemImage: "minus.magnifyingglass") {
-                        model.steer(.away, from: info)
-                    }
-                    .help("Explore other artists for this session without passing on this track")
-                    Button("Blend…", systemImage: "arrow.triangle.merge") { model.startBlend() }
-                        .help("Mix another style into this direction")
-                }
-                .buttonStyle(.plain).foregroundStyle(Ink.action).font(.callout.weight(.medium))
-                .labelStyle(AdaptiveLabelStyle(compact: width < 180))
-                .padding(.top, 14)
+            if let info = song.info, model.spotify.connected || model.demo {
+                Button("Explore from here", systemImage: "arrow.triangle.branch") { model.explore(from: info) }
+                    .buttonStyle(.plain).foregroundStyle(Ink.action).font(.callout.weight(.semibold))
+                    .padding(.top, 14)
             }
         }.frame(width: max(1, width), alignment: .leading)
     }

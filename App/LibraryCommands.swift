@@ -198,9 +198,9 @@ struct CommandField: View {
         }
         if !browser.connected { return "Find a track or ask Cadence" }
         if model.exploring {
-            return compact ? "Change the sound or jump…" : "Try “a little darker”, “mix with jazz” or “goto funk”"
+            return "Change the sound or jump somewhere new"
         }
-        return compact ? "Search or ask Cadence" : "Search or ask Cadence · Try quiet trance 8 min"
+        return "Search by song, artist or feeling"
     }
 
     private var method: SearchIntelligence? {
@@ -352,7 +352,7 @@ struct CommandField: View {
                 }
                 if localFilter {
                     Label("This view", systemImage: "line.3.horizontal.decrease").font(.caption).foregroundStyle(Ink.quiet)
-                } else if let method, method != .direct {
+                } else if focused, !query.isEmpty, let method, method != .direct {
                     SearchMethodBadge(method: method, compact: compact)
                 }
                 if !focused && !compact {
@@ -425,16 +425,17 @@ struct CommandField: View {
         }
         .onChange(of: model.source) {
             reset()
-            focused = tracks
+            focused = tracks && !model.exploreHome
         }
         .onChange(of: model.stage) {
             reset()
             focused = false
         }
+        .onChange(of: model.focusTable) { focused = false }
         .onChange(of: albums.shelf) { reset() }
         .onChange(of: savedQuery) { if lookup == nil && !commands { draft = nil } }
         .onChange(of: focused) { if !focused && !submitWhenReady { reset() } }
-        .onAppear { if tracks { focused = true } }
+        .onAppear { if tracks && !model.exploreHome { focused = true } }
         .onDisappear { reset() }
         .confirmationDialog(
             review?.title ?? "Review action",

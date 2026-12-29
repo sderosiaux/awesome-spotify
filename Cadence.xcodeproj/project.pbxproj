@@ -24,6 +24,8 @@
 		D4DBF6EB8621B55845F8C295 /* OutputPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D000EA097FC9C235F599692D /* OutputPicker.swift */; };
 		BE2E6BCBFAADE0D1D7A84454 /* CadencePicks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7502E6DA5E8BE2EA574EDD65 /* CadencePicks.swift */; };
 		9AA08BDC9FFA4DC1945976B0 /* DiscoverySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 078E035501F74EF194F42D19 /* DiscoverySession.swift */; };
+		E2BE59DBA23543C39D05FAB3 /* ListeningDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79A9AE0E2903443396043B6A /* ListeningDeck.swift */; };
+		6C416EE5E4E2430FA386F259 /* MusicMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95C223F5D8954F05AC2E2012 /* MusicMap.swift */; };
 		C64169FC49CB448192768372 /* CommandActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D8E2514F1E34ED385D6D9E2 /* CommandActions.swift */; };
 		53779640316977C336BE8157 /* SearchControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A88A720C7AD85498270770A4 /* SearchControls.swift */; };
 		7C8B8F4A90D21113BABC0131 /* AlbumDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64B13BA29FDFD03919F4AAC /* AlbumDiscovery.swift */; };
@@ -52,6 +54,8 @@
 		1DB7A7B3430CC7FDCB959535 /* CadenceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceUITests.swift; sourceTree = "<group>"; };
 		7502E6DA5E8BE2EA574EDD65 /* CadencePicks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadencePicks.swift; sourceTree = "<group>"; };
 		078E035501F74EF194F42D19 /* DiscoverySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverySession.swift; sourceTree = "<group>"; };
+		79A9AE0E2903443396043B6A /* ListeningDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListeningDeck.swift; sourceTree = "<group>"; };
+		95C223F5D8954F05AC2E2012 /* MusicMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicMap.swift; sourceTree = "<group>"; };
 		4D8E2514F1E34ED385D6D9E2 /* CommandActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandActions.swift; sourceTree = "<group>"; };
 		A88A720C7AD85498270770A4 /* SearchControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchControls.swift; sourceTree = "<group>"; };
 		D64B13BA29FDFD03919F4AAC /* AlbumDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumDiscovery.swift; sourceTree = "<group>"; };
@@ -125,6 +129,8 @@
 				1A2C11E97435F0942B57E063 /* TrackTable.swift */,
 				7502E6DA5E8BE2EA574EDD65 /* CadencePicks.swift */,
 				078E035501F74EF194F42D19 /* DiscoverySession.swift */,
+				79A9AE0E2903443396043B6A /* ListeningDeck.swift */,
+				95C223F5D8954F05AC2E2012 /* MusicMap.swift */,
 				4D8E2514F1E34ED385D6D9E2 /* CommandActions.swift */,
 				A88A720C7AD85498270770A4 /* SearchControls.swift */,
 				D64B13BA29FDFD03919F4AAC /* AlbumDiscovery.swift */,
@@ -276,6 +282,8 @@
 				2F342FA837DFAB40296C4A08 /* TrackTable.swift in Sources */,
 				BE2E6BCBFAADE0D1D7A84454 /* CadencePicks.swift in Sources */,
 				9AA08BDC9FFA4DC1945976B0 /* DiscoverySession.swift in Sources */,
+				E2BE59DBA23543C39D05FAB3 /* ListeningDeck.swift in Sources */,
+				6C416EE5E4E2430FA386F259 /* MusicMap.swift in Sources */,
 				C64169FC49CB448192768372 /* CommandActions.swift in Sources */,
 				53779640316977C336BE8157 /* SearchControls.swift in Sources */,
 				7C8B8F4A90D21113BABC0131 /* AlbumDiscovery.swift in Sources */,

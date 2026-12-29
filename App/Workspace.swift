@@ -177,6 +177,15 @@ final class Workspace {
         directory = URL.applicationSupportDirectory.appending(path: "Cadence", directoryHint: .isDirectory)
     }
 
+    private var searchCacheURL: URL {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["CADENCE_TEST_ROOT"] != nil {
+                return directory.appending(path: "Search.sqlite")
+            }
+        #endif
+        return URL.cachesDirectory.appending(path: "app.cadence.organizer/Search.sqlite")
+    }
+
     var library: Library { snapshot.library }
     var editable: Bool { snapshot.readOnlyReason == nil && store != nil && !loading }
     var selected: [Entry] { entries(for: selection) }
@@ -217,6 +226,7 @@ final class Workspace {
                     || initial.library.pins.contains(where: \.isProviderSource)
                 if defaults.bool(forKey: "spotify-linked") || hasProviderData {
                     await browser.restore()
+                    if browser.binding != nil { await browser.enableCache(at: searchCacheURL) }
                     if browser.binding == nil && browser.setupError == nil {
                         if hasProviderData { initial = try await newStore.disconnect() }
                         defaults.removeObject(forKey: "spotify-linked")
@@ -241,7 +251,11 @@ final class Workspace {
             }
             let fallback: Source = initial.library.entries.isEmpty && browser.sources.contains(.saved) ? .saved : .all
             let restored = last.flatMap { locations.contains($0) ? $0 : nil }
-            navigate(to: restored == .all && initial.library.entries.isEmpty ? fallback : restored ?? fallback)
+            if browser.connected {
+                navigate(to: .search)
+            } else {
+                navigate(to: restored == .all && initial.library.entries.isEmpty ? fallback : restored ?? fallback)
+            }
             tick()
         } catch {
             errorMessage = error.localizedDescription
@@ -253,6 +267,7 @@ final class Workspace {
         stage = .library
         focusedEntry = nil
         spotify.reset()
+        trail.deck = nil
         source = next
         defaults.set(try? JSONEncoder().encode(next), forKey: workspaceKey + ".view")
         filter = ""
@@ -282,7 +297,7 @@ final class Workspace {
         case .reaction(let reaction): reaction.collection
         case .tag(let id): library.tags.first { $0.id == id }?.name ?? "Tag"
         case .playlist(let id): library.playlists.first { $0.id == id }?.name ?? "Smart Playlist"
-        case .search: "Search Spotify"
+        case .search: "Explore"
         case .saved: "Saved Tracks"
         case .playlists: "Playlists"
         }
@@ -506,9 +521,10 @@ final class Workspace {
             defaults.set(true, forKey: "spotify-linked")
             spotify.clearContent()
             spotify.binding = grant
+            await spotify.enableCache(at: searchCacheURL)
             spotify.connected = true
             if !player.onDesktop { player = Player() }
-            navigate(to: spotify.sources.contains(.saved) ? .saved : .search)
+            navigate(to: .search)
         } catch is CancellationError {
         } catch { spotify.setupError = error.localizedDescription }
     }
@@ -542,6 +558,7 @@ final class Workspace {
             if demo {
                 snapshot = try await store.resetDemo(to: Demo.library(at: Date()))
             } else {
+                try await spotify.client.clearSearchCache()
                 snapshot = try await store.erase()
             }
             player = Player(demo: demo)

@@ -25,6 +25,8 @@ public struct SpotifyPage<Item: Hashable & Sendable>: Hashable, Sendable {
     public let skipped: Int
 }
 
+extension SpotifyPage: Codable where Item: Codable {}
+
 public enum AlbumTag: String, Sendable {
     case newReleases = "tag:new"
     case hiddenGems = "tag:hipster"

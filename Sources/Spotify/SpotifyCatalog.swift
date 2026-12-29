@@ -172,16 +172,22 @@ extension SpotifyClient {
     }
 
     public func search(_ query: String, offset: Int = 0) async throws -> SpotifyPage<TrackInfo> {
+        try await trackPage(query, offset: offset, refresh: false)
+    }
+
+    func fetchTrackPage(_ query: String, offset: Int) async throws -> SpotifyPage<TrackInfo> {
         let data = try await searchData(query, type: "track", offset: offset)
         return try data.spotifyDecoded(SearchDTO.self).tracks.map(\.track, at: offset, through: 990)
     }
 
     func searchHits(_ query: String, offset: Int, includeRelease: Bool) async throws -> SpotifyPage<SearchHit> {
+        if !includeRelease {
+            return try await trackPage(query, offset: offset, refresh: true).hits
+        }
         let data = try await searchData(query, type: "track", offset: offset)
         return try data.spotifyDecoded(SearchDTO.self).tracks.map(
             { row in
                 guard let track = row.track else { return nil }
-                guard includeRelease else { return SearchHit(track: track, release: nil) }
                 guard let source = row.album, source.releaseDatePrecision == nil || source.releaseDatePrecision == "day",
                     let album = source.album
                 else { return nil }
@@ -252,5 +258,11 @@ extension SpotifyClient {
             {
                 $0.isLocal == true ? nil : $0.item?.listed(addedAt: $0.addedAt)
             }, at: offset)
+    }
+}
+
+extension SpotifyPage where Item == TrackInfo {
+    var hits: SpotifyPage<SearchHit> {
+        SpotifyPage<SearchHit>(items: items.map { SearchHit(track: $0, release: nil) }, nextOffset: nextOffset, skipped: skipped)
     }
 }

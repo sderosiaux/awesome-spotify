@@ -152,6 +152,13 @@ struct TrackOptions: View {
 
     var body: some View {
         if let info = song.info, model.spotify.connected {
+            Button("More like this", systemImage: "plus.magnifyingglass") { model.steer(.closer, from: info) }
+            Button("Less like this", systemImage: "minus.magnifyingglass") { model.steer(.away, from: info) }
+            Button("Blend…", systemImage: "arrow.triangle.merge") {
+                if model.focusedEntry?.trackID != info.id { model.explore(from: info) }
+                model.startBlend()
+            }
+            Divider()
             StartTimeActions(model: model, track: info)
             ArtistAppearances(model: model, credits: info.credits)
             if let explore {

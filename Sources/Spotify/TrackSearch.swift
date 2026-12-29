@@ -190,6 +190,9 @@ public struct TrackSearch: Equatable, Sendable {
 public struct TrackSearchResults: Sendable {
     public static let batchSize = 20
     public let request: TrackSearch
+    public fileprivate(set) var refreshingCache = false
+    public fileprivate(set) var reusedPage = false
+    fileprivate var forceReload = false
     private let duration: DurationFilter
     public private(set) var items: [TrackInfo] = []
     public private(set) var examined = 0
@@ -206,7 +209,8 @@ public struct TrackSearchResults: Sendable {
     private var index: [TrackID: Int] = [:]
     private var remaining: [SearchHit] = []
 
-    public init(_ request: TrackSearch, offset: Int = 0, hidden: Set<TrackID> = []) {
+    public init(_ request: TrackSearch, offset: Int = 0, hidden: Set<TrackID> = [], forceReload: Bool = false) {
+        self.forceReload = forceReload
         self.request = request
         self.duration = request.effectiveDuration
         self.nextOffset = offset
@@ -216,7 +220,7 @@ public struct TrackSearchResults: Sendable {
 
     public func interpreted(by interpreter: MusicInterpreter) async throws -> Self {
         guard examined == 0, nextOffset == 0, !groupedByRelease, !broadened else { return self }
-        return try await Self(request.interpreted(by: interpreter), hidden: hidden)
+        return try await Self(request.interpreted(by: interpreter), hidden: hidden, forceReload: forceReload)
     }
 
     /// Spotify's tag:new is album-only and genre is track-only. Freeze the local calendar
@@ -317,9 +321,31 @@ extension SpotifyClient {
         var results = initial
         results.begin()
         if results.items.count != initial.items.count { await progress(results) }
+        // An older page can paint immediately. It is never the cursor for the refreshed result.
+        if results.examined == 0, !results.groupedByRelease, !results.forceReload,
+            let offset = results.nextOffset, try cachedPage(results.query, offset: offset) == nil
+        {
+            var preview = results
+            while let index = preview.nextOffset, !preview.reachedTarget,
+                let page = try cachedPage(preview.query, offset: index, allowOld: true) {
+                preview.consume(page.hits)
+            }
+            if !preview.items.isEmpty {
+                preview.refreshingCache = true
+                await progress(preview)
+            }
+        }
         while let position = results.nextOffset, !results.reachedTarget {
             try Task.checkCancellation()
-            let page = try await searchHits(results.query, offset: position, includeRelease: results.groupedByRelease)
+            let page: SpotifyPage<SearchHit>
+            if !results.groupedByRelease, !results.forceReload,
+                let cached = try cachedPage(results.query, offset: position) {
+                page = cached.hits
+                results.reusedPage = true
+            } else {
+                page = try await searchHits(results.query, offset: position, includeRelease: results.groupedByRelease)
+                results.reusedPage = false
+            }
             try Task.checkCancellation()
             results.consume(page)
             if !results.reachedTarget && results.canContinue { await progress(results) }

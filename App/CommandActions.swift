@@ -14,7 +14,7 @@ struct CommandChoice {
 
 extension Workspace {
     var commandEntries: [Entry] {
-        if stage == .library && tableMode { return selected }
+        if stage == .library && tableMode && !exploreHome { return selected }
         if stage == .albums { return [] }
         guard let visible = focusedEntry else {
             if following, let track = player.state.track { return entry(for: track).map { [$0] } ?? [] }

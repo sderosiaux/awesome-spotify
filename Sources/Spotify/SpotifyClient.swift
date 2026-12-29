@@ -48,6 +48,45 @@ public actor SpotifyClient {
     private let now: @Sendable () -> Date
     private let authorize: @Sendable (PKCE) async throws -> String
     private var credentials: SpotifyCredentials?
+    private var searchCache: SearchCache?
+    private var cacheGeneration = UUID()
+
+    public func enableSearchCache(at url: URL) throws {
+        guard let connection = try storedConnection() else { return }
+        searchCache = try SearchCache(at: url, account: connection.accountID, now: now())
+        cacheGeneration = UUID()
+    }
+
+    public func clearSearchCache() throws {
+        cacheGeneration = UUID()
+        try searchCache?.clear()
+    }
+
+    func cachedPage(_ query: String, offset: Int, allowOld: Bool = false) throws -> SpotifyPage<TrackInfo>? {
+        try Task.checkCancellation()
+        guard let searchCache else { return nil }
+        try checkGrant()
+        return try? searchCache.read(query, offset: offset, now: now(), allowOld: allowOld)
+    }
+
+    func relatedTracks(in genre: String) throws -> [TrackInfo] {
+        guard let searchCache else { return [] }
+        try Task.checkCancellation()
+        try checkGrant()
+        return (try? searchCache.related(genre: genre, now: now())) ?? []
+    }
+
+    func trackPage(_ query: String, offset: Int, refresh: Bool) async throws -> SpotifyPage<TrackInfo> {
+        if !refresh, let page = try cachedPage(query, offset: offset) { return page }
+        let generation = cacheGeneration
+        let page = try await fetchTrackPage(query, offset: offset)
+        try Task.checkCancellation()
+        if generation == cacheGeneration {
+            // Full disk or a corrupt cache must not turn a successful search into an error.
+            try? searchCache?.save(page, query: query, offset: offset, now: now())
+        }
+        return page
+    }
     private var access: Access?
     private var refreshing: Task<Access, Error>?
     private var signingIn: Task<String, Error>?
@@ -125,6 +164,8 @@ public actor SpotifyClient {
     }
 
     public func disconnect() throws {
+        try clearSearchCache()
+        searchCache = nil
         resetSession()
         rateLimit = nil
         quotas.removeAll()

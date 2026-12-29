@@ -58,6 +58,20 @@ struct CadenceSettings: View {
                     LabeledContent("Smart playlists", value: model.library.playlists.count.formatted())
                     Button("Show in Finder") { NSWorkspace.shared.open(model.directory) }
                 }
+                if !model.demo && spotify.binding != nil {
+                    Section("Search cache") {
+                        Text(spotify.cacheIssue ?? "Keep up to 300 result pages on this Mac for 30 days. Recheck results after a day. No audio is stored.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Clear Search Cache") {
+                            Task {
+                                do {
+                                    try await spotify.client.clearSearchCache()
+                                    status = "Search cache cleared."
+                                } catch { status = error.localizedDescription }
+                            }
+                        }.disabled(locked)
+                    }
+                }
                 Section("Local data") {
                     Text(
                         "Use Library → Back Up Library before erasing. Cadence never changes your saved tracks or playlists on Spotify."

@@ -1,18 +1,20 @@
 # Cadence
 
+With Spotify connected, **Explore** opens on a starting track. Click a mood to hear the track beside it and explore from there. **New paths** gives you another set of choices. Click a previous cover in the top bar to go back without interrupting playback.
+
 Click a cover to play it. Click it again to pause. To browse without interrupting the music, click the title under a cover. Click the artist to hear more of their work. The **…** menu holds other versions, start times and the Spotify queue.
 
-![Cadence Picks in the silent demo library](assets/listening.png)
+![Exploring from a song in the silent demo library](assets/listening.png)
 
 Follow a Spotify mix in **Now Playing** (⌘3). **Love** (L), **Later** (B) and **Pass** (X) save a reference to the recording on this Mac. Click the same reaction again to clear it, or press ⌘Z. These choices leave your Spotify likes and playlists alone.
 
 Open **Cadence Picks** (⌘4) for new tracks, or choose **Picks** to sort the undecided tracks in the current view. Love a remix and pass on the original mixes by that artist, and Cadence puts their remixes first. It matches artist credits and version labels using up to 50 Loves and Passes. **Later** sets a track aside without influencing the order. Your Spotify queue keeps its order.
 
-Press **⌘K** from any main view. Try `quiet trance 8 min` for tracks between 7:30 and 8:30. Click a cover and try `plus planant`, `mélange avec du post-rock` or **Blend**. Cadence keeps the duration and brings tracks that matched multiple searches to the front. The note beside each song tells you how it surfaced. These are catalog matches. Cadence cannot measure how a recording sounds.
+Press **⌘K** from any main view. Try `quiet trance 8 min` for tracks between 7:30 and 8:30. Click a cover and try `plus planant`, `mélange avec du post-rock` or **… → Blend**. Cadence keeps the duration and brings tracks that matched multiple searches to the front. The note beside each song tells you how it surfaced. These are catalog matches. Cadence cannot measure how a recording sounds.
 
 **More like this** follows artists, collaborators, titles and related styles. **Less like this** leaves those artists out of the current exploration without adding a Pass. Type `goto shoegaze` to start fresh. Use **⌘[** and **⌘]** to revisit recent selections without changing playback. Cadence keeps up to 16 steps in memory for this session.
 
-On macOS 26 or later, **On device** means [Apple Intelligence](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) interprets your words locally. Try `nouveautés black metal`, `show my most played tracks` or `tag la sélection Voyage`. Review changes to your library before applying them. The model only sees your wording and the instructions in Cadence. Cadence builds Spotify searches separately, without feeding Spotify data to the model. **Basic** uses built-in search rules when the model is unavailable. You can still use `+ jazz` to blend in a style, `goto` to jump, and ⌘K to find actions by name.
+On macOS 26 or later, **On device** means [Apple Intelligence](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) interprets your words locally. Try `nouveautés black metal`, `show my most played tracks` or `tag la sélection Voyage`. Review changes to your library before applying them. For mood suggestions, the model uses your words, styles you choose and genre hints from [Wikidata](https://www.wikidata.org/wiki/Wikidata:WikiProject_Music) (CC0). Cadence looks up those hints on your Mac and keeps Spotify metadata out of the model. **Basic** uses built-in search rules when the model is unavailable. You can still use `+ jazz` to blend in a style, `goto` to jump, and ⌘K to find actions by name.
 
 Choose **Search as words** if Cadence mistakes a title for a genre. **Filters** lets you narrow the search by artist, title, album, year range or ISRC. Choose **Extended** or **Remix** to look for that word in track titles.
 
@@ -75,7 +77,7 @@ For personal, noncommercial use with a [Spotify Premium developer account](https
 1. Open **Cadence → Settings → Spotify** (⌘,). Create a personal Web API app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), or use your existing one. Add any other permitted accounts in User Management.
 2. Register and save `http://127.0.0.1:43821/callback` exactly. If the port is busy, change it in Cadence and register the new [redirect URI](https://developer.spotify.com/personal/documentation/web-api/concepts/redirect_uri) shown there.
 3. Paste the public Client ID. Leave **Playback & queue** checked for Spotify Connect. Saved tracks and playlists are optional. Click **Connect** and approve access in your system browser. Leave Settings open until it says **Connected**. A fresh request expires after two minutes.
-4. Pick **Search Spotify**, **Saved Tracks** or **Playlists** in the sidebar. **Add to Cadence** or tag a result to keep its reference. Browsing alone leaves the personal library unchanged.
+4. Pick **Explore**, **Saved Tracks** or **Playlists** in the sidebar. **Add to Cadence** or tag a result to keep its reference. Browsing alone leaves the personal library unchanged.
 5. For a list, click the output at the bottom, choose an available Connect device and use **Play All** or **Play from Here**. **Up Next** shows the selection frozen at play time. Click **Read Live Spotify Queue** for the active device's queue. Shuffle and device settings may change the order.
 
 To listen on this Mac with Spotify Desktop closed, choose **Open Web Player** in the output picker. Sign in to the same account and keep the tab open. Return to Cadence and select the browser. If it's missing, start playback in the tab and refresh the device list. Cadence remembers your preference for Connect and asks you to choose an available device in a new session.
@@ -107,7 +109,9 @@ A 403 can indicate account, source or device restrictions. For a 429, Cadence ob
 
 **Library → Back Up Library** saves pasted links, their edits, tag groups, rules and local pins as JSON. **Restore Library** previews the replacement counts. Restore replaces the current library in one transaction. Undo and redo work within the current session. A newer unsupported database or rule format opens read-only with **Export Database Copy** for recovery.
 
-**Disconnect Spotify** removes the credential, account binding, cache, Spotify pins and entries added only through Spotify, including edits on those entries. Backups also exclude these entries. To keep one independently, paste its link before backing up or disconnecting. **Erase Local Data** clears the personal library and leaves authorization in Keychain. Both actions clear undo history. The two databases live in `~/Library/Application Support/Cadence/`.
+Cadence caches up to 300 pages of track search results on this Mac for 30 days. Repeat a search after a day and Cadence shows cached matches while it checks Spotify. Earlier searches can also fill gaps in a new exploration of the same genre. The cache contains no audio. Empty it in **Settings → Library → Clear Search Cache**.
+
+**Disconnect Spotify** removes the credential, account binding, cache, Spotify pins and entries added only through Spotify, including edits on those entries. Backups also exclude these entries. To keep one independently, paste its link before backing up or disconnecting. **Erase Local Data** clears the personal library and search cache and leaves authorization in Keychain. Both actions clear undo history. The personal and demo libraries live in `~/Library/Application Support/Cadence/`.
 
 ## Verification
 

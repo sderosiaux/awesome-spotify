@@ -11,7 +11,7 @@ extension SpotifyClient {
         let final = try await searchTracks(initial) { partial in
             await show(partial)
             // Space out consecutive requests. Cancelling the search interrupts this pause.
-            try? await Task.sleep(for: .milliseconds(150))
+            if !partial.refreshingCache && !partial.reusedPage { try? await Task.sleep(for: .milliseconds(150)) }
         }
         try Task.checkCancellation()
         await show(final)
@@ -30,6 +30,19 @@ final class SpotifyBrowser {
     var connected = false
     var signingIn = false
     var setupError: String?
+    var cacheIssue: String?
+    private(set) var showingCachedResults = false
+
+    func enableCache(at url: URL) async {
+        do {
+            try await client.enableSearchCache(at: url)
+            cacheIssue = nil
+        } catch {
+            cacheIssue = "Search cache unavailable. Searches will use Spotify directly."
+        }
+    }
+
+    private(set) var searchID = UUID()
     private(set) var search = TrackSearch()
     private(set) var searchResults: TrackSearchResults?
     private(set) var searchIssue: String?
@@ -79,6 +92,7 @@ final class SpotifyBrowser {
         unavailable = nil
         skipped = 0
         searchResults = nil
+        showingCachedResults = false
         searchIssue = nil
         interpreting = false
         next = nil
@@ -153,11 +167,12 @@ final class SpotifyBrowser {
         load(source: source)
     }
 
-    func startSearch(_ input: TrackSearch, hidden: Set<TrackID>) {
+    func startSearch(_ input: TrackSearch, hidden: Set<TrackID>, forceReload: Bool) {
         clearPage()
+        searchID = UUID()
         search = input
         guard sources.contains(.search), !input.isEmpty, input.validationIssue == nil else { return }
-        searchResults = TrackSearchResults(input, hidden: hidden)
+        searchResults = TrackSearchResults(input, hidden: hidden, forceReload: forceReload)
         continueSearch()
     }
 
@@ -197,7 +212,15 @@ final class SpotifyBrowser {
 
     private func showSearchResults(_ update: TrackSearchResults) {
         guard !Task.isCancelled, search == update.request else { return }
-        searchResults = update
+        // Stale results can be played while Spotify refreshes. Never resume pagination from a stale cursor.
+        if !update.refreshingCache { searchResults = update }
+        if showingCachedResults || update.refreshingCache {
+            let previous = Dictionary(uniqueKeysWithValues: results.map { ($0.trackID, $0) })
+            showingCachedResults = update.refreshingCache
+            cache(update.items, preservePage: false)
+            results = update.items.map { previous[$0.id] ?? Entry(trackID: $0.id, provenance: .provider) }
+            return
+        }
         let additional = update.items.dropFirst(results.count)
         guard !additional.isEmpty else { return }
         // Keep the same entry IDs as pages arrive so playing or selecting a cover stays stable.
@@ -257,12 +280,14 @@ extension Workspace {
         searchSpotify(TrackSearch(text: query))
     }
 
-    func searchSpotify(_ input: TrackSearch) {
+    func searchSpotify(_ input: TrackSearch, forceReload: Bool = false) {
         guard spotify.connected else { return }
         if exploring || source != .search || (spotify.search.text != input.text && !input.text.isEmpty) {
             trail.save(listeningPage())
         }
+        if exploring || exploreHome { tableMode = false }
         if source != .search { navigate(to: .search) }
+        if input != spotify.search { trail.deck = nil }
         stage = .library
         filter = ""
         let hidden: Set<TrackID> =
@@ -272,7 +297,7 @@ extension Workspace {
                 library.entries.compactMap {
                     $0.reaction == .pass || $0.isSnoozed(at: now) ? $0.trackID : nil
                 })
-        spotify.startSearch(input, hidden: hidden)
+        spotify.startSearch(input, hidden: hidden, forceReload: forceReload)
         refresh()
     }
 
@@ -385,30 +410,6 @@ struct ProviderContent: View {
                 Button("Try Again") { browser.load(source: model.source) }
                 Button("Spotify Settings…") { openSettings() }
             }
-        } else if model.source == .search && browser.search.isEmpty {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Where do you want to start?").font(.largeTitle.bold())
-                    Text(
-                        browser.search.effectiveDuration == .any
-                            ? "Start with a song or a style. Then ask for a twist, blend in another style or jump somewhere new."
-                            : "Type an artist, title or style to find tracks of this length."
-                    )
-                    .foregroundStyle(Ink.quiet).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 425, alignment: .leading)
-                    if let track = model.player.state.track {
-                        Button("More like \(track.title)", systemImage: "waveform") {
-                            model.steer(.closer, from: track)
-                        }.buttonStyle(PressStyle(prominent: true))
-                    } else {
-                        Button("Try quiet trance · 8 min", systemImage: "play.magnifyingglass") {
-                            var input = browser.search
-                            input.text = input.duration == .any ? "quiet trance 8 min" : "quiet trance"
-                            model.searchSpotify(input)
-                        }.buttonStyle(PressStyle(prominent: true))
-                    }
-                }.padding(36).background(ListeningBackdrop())
-            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.paper)
         } else if model.source == .search, let state = browser.searchResults {
             ContentUnavailableView {
                 Label(

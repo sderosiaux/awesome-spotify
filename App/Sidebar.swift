@@ -9,7 +9,7 @@ extension Source {
         case .snoozed: "moon.zzz"
         case .tag: "tag"
         case .playlist: "wand.and.stars"
-        case .search: "magnifyingglass"
+        case .search: "safari.fill"
         case .saved: "square.and.arrow.down"
         case .playlists: "music.note.square.stack"
         case .reaction(let reaction): reaction.icon + ".fill"
@@ -34,6 +34,7 @@ struct Sidebar: View {
             List(
                 selection: Binding<Location?>(
                     get: {
+                        if model.exploring && model.spotify.connected { return Location(source: .search) }
                         if model.stage != .library { return Location(source: .all, stage: model.stage) }
                         return Location(
                             source: model.source,
@@ -62,6 +63,7 @@ struct Sidebar: View {
                     })
             ) {
                 Section {
+                    if model.spotify.connected { item(.search) }
                     Label("Now Playing", systemImage: "waveform")
                         .tag(Location(source: .all, stage: .nowPlaying))
                     if model.offersPicks {
@@ -87,7 +89,7 @@ struct Sidebar: View {
                 }
                 Section("Library") {
                     item(.all, count: model.library.entries.count)
-                    ForEach(model.spotify.sources, id: \.self) { item($0) }
+                    ForEach(model.spotify.sources.filter { $0 != .search }, id: \.self) { item($0) }
                     DisclosureGroup(isExpanded: $organize) {
                         ForEach([Source.untagged, .snoozed, .reaction(.pass)], id: \.self) { source in
                             item(source, count: model.library.results(for: source, at: model.now).count)

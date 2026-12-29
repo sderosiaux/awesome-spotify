@@ -55,30 +55,28 @@ struct CommandBar: View {
     @State private var showDuration = false
     @State private var showFilters = false
     @State private var narrow = false
+    private var homeControls: Bool { model.exploreHome && browser.search.effectiveDuration == .any }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 9) {
                 if model.canTravel, !model.trail.previous.isEmpty || !model.trail.next.isEmpty {
-                    HStack(spacing: 4) {
-                        Button("Back", systemImage: "chevron.left") { model.travel(forward: false) }
-                            .disabled(model.trail.previous.isEmpty)
-                            .help(model.trail.previous.last.map { "Back to \($0.title) (⌘[)" } ?? "Back")
-                        Button("Forward", systemImage: "chevron.right") { model.travel(forward: true) }
-                            .disabled(model.trail.next.isEmpty)
-                            .help(model.trail.next.last.map { "Forward to \($0.title) (⌘])" } ?? "Forward")
-                    }.frame(height: 39).buttonStyle(.borderless).labelStyle(.iconOnly).font(.body.weight(.medium))
+                    ListeningHistory(model: model, compact: narrow || !model.exploring)
                 }
                 CommandField(model: model)
-                if tracks && !narrow { HStack(spacing: 9) { options }.frame(height: 39) }
+                if tracks && (!narrow || homeControls) { HStack(spacing: 9) { options }.frame(height: 39) }
             }
-            if tracks && narrow { HStack(spacing: 9) { options } }
+            if tracks && narrow && !homeControls { HStack(spacing: 9) { options } }
             if tracks
                 && (browser.search.filters != TrackFilters()
                     || (!browser.interpreting && browser.searchResults?.interpretation != nil)
                     || browser.search.asKeywords)
             {
                 activeFilters
+            }
+            if tracks, browser.showingCachedResults {
+                Label(browser.loading ? "Cached tracks · Updating from Spotify…" : "Showing cached tracks",
+                    systemImage: "clock.arrow.circlepath").font(.caption).foregroundStyle(Ink.quiet)
             }
             if tracks, !browser.results.isEmpty, let error = browser.searchIssue {
                 Label(error, systemImage: "exclamationmark.circle")
@@ -144,7 +142,7 @@ struct CommandBar: View {
                         .help("End of Spotify search results")
                 }
                 if !browser.loading {
-                    Button("Reload Search", systemImage: "arrow.clockwise") { model.searchSpotify(browser.search) }
+                    Button("Reload Search", systemImage: "arrow.clockwise") { model.searchSpotify(browser.search, forceReload: true) }
                         .labelStyle(.iconOnly).foregroundStyle(Ink.quiet).help("Search again from the start")
                 }
             }
@@ -406,5 +404,48 @@ struct DurationEditor: View {
         .buttonStyle(.bordered)
         .padding(17).frame(width: 282)
         .onAppear { enteringTime = true }
+    }
+}
+
+private struct ListeningHistory: View {
+    let model: Workspace
+    let compact: Bool
+    private var past: [DiscoveryPage] { model.trail.previous }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button("Back", systemImage: "chevron.left") { model.travel(forward: false) }
+                .disabled(past.isEmpty)
+                .help(past.last.map { "Back to \($0.title) (⌘[)" } ?? "Back")
+            Button("Forward", systemImage: "chevron.right") { model.travel(forward: true) }
+                .disabled(model.trail.next.isEmpty)
+                .help(model.trail.next.last.map { "Forward to \($0.title) (⌘])" } ?? "Forward")
+            if !compact {
+                ForEach(past.suffix(4)) { page in
+                    if let track = page.tracks.first(where: { $0.id == page.focus }) ?? page.tracks.first {
+                        if page.id == past.suffix(4).first?.id {
+                            Divider().frame(height: 18).padding(.horizontal, 4)
+                        } else {
+                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(Ink.quiet.opacity(0.65))
+                                .accessibilityHidden(true)
+                        }
+                        Button {
+                            model.travel(forward: false, to: page.id)
+                        } label: {
+                            Sleeve(browser: model.spotify, track: track, size: 32)
+                        }.buttonStyle(.plain).accessibilityLabel("Back to \(track.title)")
+                            .help("\(page.title)\n\(track.title) · \(track.artist)")
+                    }
+                }
+                if let last = past.last {
+                    Button(last.tracks.first { $0.id == last.focus }?.title ?? last.title) {
+                        model.travel(forward: false)
+                    }
+                    .buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(Ink.quiet)
+                    .lineLimit(1).frame(maxWidth: 158, alignment: .leading).padding(.leading, 4)
+                }
+            }
+        }
+        .frame(height: 39).buttonStyle(.borderless).labelStyle(.iconOnly).font(.body.weight(.medium))
     }
 }
