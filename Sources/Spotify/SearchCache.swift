@@ -6,9 +6,8 @@ import GRDB
 final class SearchCache {
     private let database: DatabaseQueue
     private let owner: String
-    static let lifetime = TimeInterval(SpotifyClient.searchCacheDays) * 86_400
 
-    init(at url: URL, account: String, now: Date) throws {
+    init(at url: URL, account: String) throws {
         owner = account
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var config = Configuration()
@@ -23,7 +22,7 @@ final class SearchCache {
                         position INTEGER NOT NULL, fetched REAL NOT NULL, nextPosition INTEGER, skipped INTEGER NOT NULL,
                         UNIQUE(account, query, position)
                     );
-                    CREATE INDEX IF NOT EXISTS expiryDate ON searches(fetched);
+                    DROP INDEX IF EXISTS expiryDate;
                     CREATE TABLE IF NOT EXISTS results (
                         id INTEGER PRIMARY KEY AUTOINCREMENT, page INTEGER NOT NULL REFERENCES searches(id) ON DELETE CASCADE,
                         track TEXT NOT NULL, genre TEXT, year INTEGER, duration INTEGER, data BLOB NOT NULL
@@ -39,17 +38,14 @@ final class SearchCache {
                         DELETE FROM words WHERE rowid = OLD.id;
                     END;
                     """)
-            let cutoff = now.timeIntervalSince1970 - Self.lifetime
-            try db.execute(
-                sql: "DELETE FROM searches WHERE account != ? OR fetched <= ? OR fetched > ?",
-                arguments: [account, cutoff, now.timeIntervalSince1970])
-            // Index the old page blobs atomically on the first launch. Never renew their age.
+            try db.execute(sql: "DELETE FROM searches WHERE account != ?", arguments: [account])
+            // Migrate earlier cache pages without fetching their contents again.
             if try db.tableExists("pages") {
                 let pages = try Row.fetchAll(
                     db,
                     sql: """
-                        SELECT * FROM pages WHERE account = ? AND fetched > ? AND fetched <= ? ORDER BY rowid
-                        """, arguments: [account, cutoff, now.timeIntervalSince1970])
+                        SELECT * FROM pages WHERE account = ? ORDER BY rowid
+                        """, arguments: [account])
                 for row in pages {
                     guard let page = try? JSONDecoder().decode(SpotifyPage<TrackInfo>.self, from: row["payload"]) else {
                         continue
@@ -61,19 +57,16 @@ final class SearchCache {
         }
     }
 
-    func read(_ query: String, offset: Int, now: Date) throws -> SpotifyPage<TrackInfo>? {
+    func read(_ query: String, offset: Int) throws -> SpotifyPage<TrackInfo>? {
         try database.read { db in
             guard
                 let row = try Row.fetchOne(
                     db,
                     sql: """
                         SELECT id, nextPosition, skipped FROM searches
-                        WHERE account = ? AND query = ? AND position = ? AND fetched > ? AND fetched <= ?
+                        WHERE account = ? AND query = ? AND position = ?
                         """,
-                    arguments: [
-                        owner, query.nameKey, offset, now.timeIntervalSince1970 - Self.lifetime,
-                        now.timeIntervalSince1970,
-                    ])
+                    arguments: [owner, query.nameKey, offset])
             else { return nil }
             let pageID: Int64 = row["id"]
             let data = try Data.fetchAll(
@@ -88,19 +81,17 @@ final class SearchCache {
         }
     }
 
-    func details(_ ids: [TrackID], now: Date) throws -> [TrackInfo] {
+    func details(_ ids: [TrackID]) throws -> [TrackInfo] {
         try database.read { db in
             let statement = try db.makeStatement(
                 sql: """
                     SELECT data FROM results r CROSS JOIN searches p ON p.id = r.page
-                    WHERE track = ? AND account = ? AND fetched > ? AND fetched <= ?
+                    WHERE track = ? AND account = ?
                     ORDER BY r.id DESC LIMIT 1
                     """)
             let decoder = JSONDecoder()
             return try ids.compactMap { id in
-                let args: StatementArguments = [
-                    id.rawValue, owner, now.timeIntervalSince1970 - Self.lifetime, now.timeIntervalSince1970,
-                ]
+                let args: StatementArguments = [id.rawValue, owner]
                 guard let data = try Data.fetchOne(statement, arguments: args) else { return nil }
                 let track = try decoder.decode(TrackInfo.self, from: data)
                 return track.id == id ? track : nil
@@ -108,16 +99,16 @@ final class SearchCache {
         }
     }
 
-    func genres(for id: TrackID, now: Date) throws -> [String] {
+    func genres(for id: TrackID) throws -> [String] {
         try database.read { db in
             try String.fetchAll(
                 db,
                 sql: """
                     SELECT r.genre FROM results r CROSS JOIN searches p ON r.page = p.id
-                    WHERE r.track = ? AND p.account = ? AND p.fetched > ? AND p.fetched <= ? AND r.genre IS NOT NULL
+                    WHERE r.track = ? AND p.account = ? AND r.genre IS NOT NULL
                     GROUP BY r.genre ORDER BY MAX(r.id) DESC
                     """,
-                arguments: [id.rawValue, owner, now.timeIntervalSince1970 - Self.lifetime, now.timeIntervalSince1970])
+                arguments: [id.rawValue, owner])
         }
     }
 
@@ -128,7 +119,7 @@ final class SearchCache {
 
     /// Continue by row identifier, independently of Spotify's paging offset. Only decode usable hits.
     func matches(
-        _ query: String?, duration: DurationFilter, now: Date, before: Int64, count: Int,
+        _ query: String?, duration: DurationFilter, before: Int64, count: Int,
         excluding: Set<TrackID>, avoiding: Set<String>
     ) throws -> Batch {
         // A nil query requests the latest cached tracks for Explore at launch.
@@ -142,11 +133,9 @@ final class SearchCache {
             let cursor = useWords ? "words.rowid" : "r.id"
             var sql = """
                 SELECT r.id, r.track, r.data FROM \(source) CROSS JOIN searches p ON p.id = r.page
-                WHERE \(cursor) < ? AND p.account = ? AND p.fetched > ? AND p.fetched <= ?
+                WHERE \(cursor) < ? AND p.account = ?
                 """
-            var args: StatementArguments = [
-                before, owner, now.timeIntervalSince1970 - Self.lifetime, now.timeIntervalSince1970,
-            ]
+            var args: StatementArguments = [before, owner]
             if let genre = filter?.genre {
                 sql += " AND r.genre = ?"
                 args += [genre]
@@ -191,8 +180,6 @@ final class SearchCache {
     func save(_ page: SpotifyPage<TrackInfo>, query: String, offset: Int, now: Date, replaceSearch: Bool = false) throws
     {
         try database.write { db in
-            try db.execute(
-                sql: "DELETE FROM searches WHERE fetched <= ?", arguments: [now.timeIntervalSince1970 - Self.lifetime])
             if replaceSearch {
                 try db.execute(
                     sql: "DELETE FROM searches WHERE account = ? AND query = ?", arguments: [owner, query.nameKey])

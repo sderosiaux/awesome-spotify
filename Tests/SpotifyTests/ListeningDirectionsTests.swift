@@ -151,7 +151,7 @@ struct ListeningDirectionsTests {
         #expect(try await client.cachedPage("a query", offset: 0) == nil)
     }
 
-    @Test func cachedPagesSurviveRelaunchRefilterRefreshAndExpire() async throws {
+    @Test func cachedPagesSurviveRelaunchAndRefilterUntilReloadOrDisconnect() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let url = root.appending(path: "Search.sqlite")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -213,7 +213,7 @@ struct ListeningDirectionsTests {
         let client = http.client(clock: clock)
         try await client.enableSearchCache(at: root.appending(path: "Search.sqlite"))
         _ = try await client.search(TrackSearch(text: "quiet", genre: "trance").query)
-        clock.advance(SearchCache.lifetime - 1)
+        clock.advance(120 * 86_400)
         let idea = try #require(ListeningDirection("Warm", "trance", ""))
         let anchor = track(1, "")
         func directions(_ filters: TrackFilters) async throws -> [DirectionMix] {
@@ -231,18 +231,34 @@ struct ListeningDirectionsTests {
         filtered.year = "2020"
         let strict = try await directions(filtered)
         #expect(strict.isEmpty)
-        clock.advance(1)
-        let reopened = try SearchCache(
-            at: root.appending(path: "Search.sqlite"), account: testLink.accountID, now: clock.date())
-        #expect(
-            try reopened.read(TrackSearch(text: "quiet", genre: "trance").query, offset: 0, now: clock.date()) == nil)
+    }
+
+    @Test func expiredAuthorizationClearsAllSearchIndices() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "Search.sqlite")
+        let clock = TestInstant()
+        let http = ScriptedHTTP { _ in throw SpotifyError.network }
+        let cache = try SearchCache(at: url, account: testLink.accountID)
+        let first = track(1, "Test")
+        let query = TrackSearch(genre: "trance").query
+        try cache.save(SpotifyPage(items: [first], nextOffset: nil, skipped: 0), query: query, offset: 0, now: testStart)
+        let client = http.client(clock: clock)
+        try await client.enableSearchCache(at: url)
+        #expect(try await client.cachedGenres(for: first.id) == ["trance"])
+        clock.advance(180 * 86_400)
+        await #expect(throws: SpotifyError.reauthorize) { try await client.restore() }
+        #expect(try cache.read(query, offset: 0) == nil)
+        #expect(try cache.genres(for: first.id).isEmpty)
+        #expect(try cache.details([first.id]).isEmpty)
+        #expect(await http.requests.isEmpty)
     }
 
     @Test func cacheRetainsOlderPagesAcrossThousandsOfHitsAndIsolatesAccounts() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "Search.sqlite")
-        let first = try SearchCache(at: url, account: "A", now: testStart)
+        let first = try SearchCache(at: url, account: "A")
         let old = SpotifyPage(items: [track(1, "Test")], nextOffset: nil, skipped: 0)
         try first.save(old, query: "earliest", offset: 0, now: testStart)
         for i in 0..<305 {
@@ -250,20 +266,18 @@ struct ListeningDirectionsTests {
             let page = SpotifyPage(items: records, nextOffset: nil, skipped: 0)
             try first.save(page, query: "query \(i)", offset: 0, now: testStart)
         }
-        let later = testStart.addingTimeInterval(SearchCache.lifetime - 1)
-        #expect(try first.read("earliest", offset: 0, now: later) == old)
-        #expect(try first.details([track(1, "").id], now: later).count == 1)
-        #expect(try first.read("earliest", offset: 0, now: later.addingTimeInterval(1)) == nil)
-        let second = try SearchCache(at: url, account: "B", now: later)
-        #expect(try second.read("earliest", offset: 0, now: later) == nil)
-        #expect(try second.details([track(1, "").id], now: later).isEmpty)
-        try second.save(old, query: "other", offset: 0, now: later)
+        #expect(try first.read("earliest", offset: 0) == old)
+        #expect(try first.details([track(1, "").id]).count == 1)
+        let second = try SearchCache(at: url, account: "B")
+        #expect(try second.read("earliest", offset: 0) == nil)
+        #expect(try second.details([track(1, "").id]).isEmpty)
+        try second.save(old, query: "other", offset: 0, now: testStart)
         try second.clear()
-        #expect(try second.read("other", offset: 0, now: later) == nil)
-        #expect(try second.details([track(1, "").id], now: later).isEmpty)
+        #expect(try second.read("other", offset: 0) == nil)
+        #expect(try second.details([track(1, "").id]).isEmpty)
     }
 
-    @Test func migratedPagesAreSearchableWithoutRestartingTheirLifetime() throws {
+    @Test func migratedPagesRemainSearchableWithoutAnAgeCutoff() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -275,23 +289,22 @@ struct ListeningDirectionsTests {
                 sql: "CREATE TABLE pages(account TEXT, query TEXT, position INTEGER, fetched REAL, payload BLOB)")
             try db.execute(
                 sql: "INSERT INTO pages VALUES ('A','ocean',0,?,?)",
-                arguments: [testStart.timeIntervalSince1970, try JSONEncoder().encode(old)])
+                arguments: [testStart.addingTimeInterval(-5 * 365 * 86_400).timeIntervalSince1970, try JSONEncoder().encode(old)])
         }
         try legacy.close()
-        let lastDay = testStart.addingTimeInterval(SearchCache.lifetime - 5)
-        let cache = try SearchCache(at: url, account: "A", now: lastDay)
-        #expect(try cache.read("ocean", offset: 0, now: lastDay) == old)
+        let cache = try SearchCache(at: url, account: "A")
+        #expect(try cache.read("ocean", offset: 0) == old)
         let matches = try cache.matches(
-            "tide", duration: .any, now: lastDay, before: .max, count: 20, excluding: [], avoiding: [])
+            "tide", duration: .any, before: .max, count: 20, excluding: [], avoiding: [])
         #expect(matches.items == old.items)
-        #expect(try cache.details([old.items[0].id], now: lastDay.addingTimeInterval(6)).isEmpty)
+        #expect(try cache.details([old.items[0].id]) == old.items)
     }
 
     @Test func cachedTracksLinkDifferentSearchesAndPageWithoutAPIRequests() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "Search.sqlite")
-        let cache = try SearchCache(at: url, account: testLink.accountID, now: testStart)
+        let cache = try SearchCache(at: url, account: testLink.accountID)
         for i in 0..<5 {
             let records = (1...10).map { n in
                 TrackInfo(
@@ -334,7 +347,7 @@ struct ListeningDirectionsTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "Search.sqlite")
-        let cache = try SearchCache(at: url, account: testLink.accountID, now: testStart)
+        let cache = try SearchCache(at: url, account: testLink.accountID)
         let anchor = track(1, "Northern Lights")
         let soft = track(2, "Another Band")
         let fast = track(3, "Faster")
@@ -362,7 +375,7 @@ struct ListeningDirectionsTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "Search.sqlite")
-        let cache = try SearchCache(at: url, account: testLink.accountID, now: testStart)
+        let cache = try SearchCache(at: url, account: testLink.accountID)
         let http = ScriptedHTTP { request in
             if request.testPath == "/api/token" { return testToken }
             #expect(request.query("offset") == "0")

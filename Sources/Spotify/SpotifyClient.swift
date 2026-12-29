@@ -49,14 +49,17 @@ public actor SpotifyClient {
     private let now: @Sendable () -> Date
     private let authorize: @Sendable (PKCE) async throws -> String
     private var credentials: SpotifyCredentials?
-    public static let searchCacheDays = 180
     private var searchCache: SearchCache?
     private var cacheGeneration = UUID()
 
     public func enableSearchCache(at url: URL) throws {
         guard let connection = try storedConnection() else { return }
-        searchCache = try SearchCache(at: url, account: connection.accountID, now: now())
+        let cache = try SearchCache(at: url, account: connection.accountID)
         cacheGeneration = UUID()
+        searchCache = cache
+        // The authorization owns the temporary cache. Access token rotation and
+        // the age of individual results do not invalidate it.
+        if credentials?.expired(at: now()) != false { try cache.clear() }
     }
 
     public func clearSearchCache() throws {
@@ -68,7 +71,7 @@ public actor SpotifyClient {
         try Task.checkCancellation()
         guard let searchCache else { return nil }
         try checkGrant()
-        return try? searchCache.read(query, offset: offset, now: now())
+        return try? searchCache.read(query, offset: offset)
     }
 
     func localBatch(_ query: String?, duration: DurationFilter, before: Int64 = .max, count: Int,
@@ -76,7 +79,7 @@ public actor SpotifyClient {
         try Task.checkCancellation()
         guard let searchCache else { return .init() }
         try checkGrant()
-        let found = try? searchCache.matches(query, duration: duration, now: now(), before: before,
+        let found = try? searchCache.matches(query, duration: duration, before: before,
             count: count, excluding: excluding, avoiding: avoiding)
         try Task.checkCancellation()
         return found ?? .init()
@@ -95,14 +98,14 @@ public actor SpotifyClient {
         try Task.checkCancellation()
         guard let searchCache else { return [] }
         try checkGrant()
-        return (try? searchCache.genres(for: id, now: now())) ?? []
+        return (try? searchCache.genres(for: id)) ?? []
     }
 
     public func cachedDetails(_ ids: [TrackID]) throws -> [TrackInfo] {
         try Task.checkCancellation()
         guard let searchCache else { return [] }
         try checkGrant()
-        return (try? searchCache.details(ids, now: now())) ?? []
+        return (try? searchCache.details(ids)) ?? []
     }
 
     func trackPage(_ query: String, offset: Int, refresh: Bool, replaceSearch: Bool = false) async throws -> SpotifyPage<TrackInfo> {
@@ -228,6 +231,7 @@ public actor SpotifyClient {
             credentials = value
             try store.save(value)
         }
+        try clearSearchCache()
     }
 
     private func checkSession(_ session: UUID) throws {

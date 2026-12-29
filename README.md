@@ -109,7 +109,7 @@ A 403 can indicate account, source or device restrictions. For a 429, Cadence ob
 
 **Library → Back Up Library** saves pasted links, their edits, tag groups, rules and local pins as JSON. **Restore Library** previews the replacement counts. Restore replaces the current library in one transaction. Undo and redo work within the current session. A newer unsupported database or rule format opens read-only with **Export Database Copy** for recovery.
 
-Cadence keeps track search results for up to 180 days without a count limit or scheduled refresh. A track found in two genres links them in Explore. The cache contains no audio and macOS may reclaim the space. Empty it in **Settings → Library → Clear Search Cache**.
+Track searches have no per-result expiry or scheduled refresh. Cadence clears the temporary cache when Spotify authorization expires or is revoked. A track found in two genres links them in Explore. The cache contains no audio and macOS may reclaim the space. Empty it in **Settings → Library → Clear Search Cache**.
 
 **Disconnect Spotify** removes the credential, account binding, cache, Spotify pins and entries added only through Spotify, including edits on those entries. Backups also exclude these entries. To keep one independently, paste its link before backing up or disconnecting. **Erase Local Data** clears the personal library and search cache and leaves authorization in Keychain. Both actions clear undo history. The personal and demo libraries live in `~/Library/Application Support/Cadence/`.
 
