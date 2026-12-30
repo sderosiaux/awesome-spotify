@@ -97,7 +97,7 @@ struct SoundIndex: Sendable {
             try rows.withUnsafeBytes { order in
                 try filter.withUnsafeBytes { mask in
                     try query.withUnsafeBytes { input in
-                        let matrix = data.baseAddress!.assumingMemoryBound(to: SIMD8<Float16>.self)
+                        let matrix = data.baseAddress!.assumingMemoryBound(to: SoundRow.PackedLane.self)
                         let rowNumbers = order.bindMemory(to: UInt32.self)
                         let facets = mask.bindMemory(to: UInt32.self)
                         let x = input.baseAddress!.assumingMemoryBound(to: SIMD8<Float>.self)
@@ -109,10 +109,7 @@ struct SoundIndex: Sendable {
                                     if let seconds, !seconds.contains(Int(f & 0xfffff)) { continue }
                                     if let years, !years.contains(Int(f >> 20)) { continue }
                                 }
-                                var acc = SIMD8<Float>.zero
-                                let y = matrix + i * 8
-                                for j in 0..<8 { acc.addProduct(x[j], SIMD8<Float>(y[j])) }
-                                let score = acc.sum()
+                                let score = try SoundRow.dot(x, matrix + i * 8)
                                 guard score > floor else { continue }
                                 let row = Int(rowNumbers[i])
                                 guard row < archive.rows else { throw CocoaError(.fileReadCorruptFile) }
@@ -132,8 +129,12 @@ struct SoundIndex: Sendable {
             let p = raw.bindMemory(to: Float.self).baseAddress! + 32
             let refined = try best.map { item in
                 try Task.checkCancellation()
-                var score: Float = 0
-                vDSP_dotpr(query, 1, p + item.row * 64, 1, &score, 64)
+                // Only the shortlist needs this precision. A Float reduction can
+                // change the last match by one ULP between Intel and Apple silicon.
+                let candidate = p + item.row * 64
+                var sum = 0.0
+                for i in query.indices { sum += Double(query[i]) * Double(candidate[i]) }
+                let score = Float(sum)
                 guard score.isFinite else { throw CocoaError(.fileReadCorruptFile) }
                 return Hit(row: item.row, cosine: max(-1, min(1, score)))
             }

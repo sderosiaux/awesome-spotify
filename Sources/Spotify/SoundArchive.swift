@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 // Also compiled into the bundled offline preparer. Offsets are zero-based physical Parquet rows.
@@ -101,4 +102,48 @@ struct SoundPartitions: Codable {
         else { throw CocoaError(.fileReadCorruptFile) }
         return cells
     }
+}
+
+// cells.f16 stores one 64-component IEEE binary16 vector per row. Swift has no
+// Float16 SIMD on Intel Macs, so use Accelerate there for the same on-disk format.
+enum SoundRow {
+    #if arch(x86_64)
+        typealias PackedLane = SIMD8<UInt16>
+
+        private static func buffer<T>(_ lanes: UnsafePointer<T>) -> vImage_Buffer {
+            vImage_Buffer(data: UnsafeMutableRawPointer(mutating: lanes), height: 1, width: 64,
+                          rowBytes: 8 * MemoryLayout<T>.stride)
+        }
+
+        static func pack(_ source: UnsafePointer<SIMD8<Float>>, into target: UnsafeMutablePointer<PackedLane>) throws {
+            var input = buffer(source), output = buffer(target)
+            guard vImageConvert_PlanarFtoPlanar16F(&input, &output, vImage_Flags(kvImageDoNotTile)) == kvImageNoError
+            else { throw CocoaError(.fileWriteUnknown) }
+        }
+
+        static func dot(_ query: UnsafePointer<SIMD8<Float>>, _ row: UnsafePointer<PackedLane>) throws -> Float {
+            try withUnsafeTemporaryAllocation(of: SIMD8<Float>.self, capacity: 8) { values in
+                var input = buffer(row), output = buffer(values.baseAddress!)
+                guard vImageConvert_Planar16FtoPlanarF(&input, &output, vImage_Flags(kvImageDoNotTile)) == kvImageNoError
+                else { throw CocoaError(.fileReadCorruptFile) }
+                var acc = SIMD8<Float>.zero
+                for j in 0..<8 { acc.addProduct(query[j], values[j]) }
+                return acc.sum()
+            }
+        }
+    #else
+        typealias PackedLane = SIMD8<Float16>
+
+        @inline(__always)
+        static func pack(_ source: UnsafePointer<SIMD8<Float>>, into target: UnsafeMutablePointer<PackedLane>) throws {
+            for j in 0..<8 { target[j] = PackedLane(source[j]) }
+        }
+
+        @inline(__always)
+        static func dot(_ query: UnsafePointer<SIMD8<Float>>, _ row: UnsafePointer<PackedLane>) throws -> Float {
+            var acc = SIMD8<Float>.zero
+            for j in 0..<8 { acc.addProduct(query[j], SIMD8<Float>(row[j])) }
+            return acc.sum()
+        }
+    #endif
 }

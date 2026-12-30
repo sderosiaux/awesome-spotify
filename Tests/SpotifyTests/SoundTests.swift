@@ -5,6 +5,18 @@ import Testing
 @testable import Spotify
 
 struct SoundTests {
+    @Test func packedRowsHaveTheSameLayoutOnIntelAndAppleSilicon() throws {
+        let row = (0..<8).map { SIMD8<Float>(1, -1, 0.5, -0.25, 0, 1.0 / 3, 0.125, Float($0)) }
+        let query = Array(repeating: SIMD8<Float>(1, 2, 4, 8, 0, 0, 8, 1), count: 8)
+        var packed = [SoundRow.PackedLane](repeating: .zero, count: 8)
+        try SoundRow.pack(row, into: &packed)
+        let bits = packed.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
+        #expect(bits.count == 64)
+        #expect(Array(bits.suffix(8)) == [0x3c00, 0xbc00, 0x3800, 0xb400, 0, 0x3555, 0x3000, 0x4700])
+        let score = try SoundRow.dot(query, packed)
+        #expect(score == 28)
+    }
+
     @Test func conflictingEditionsNeedOneUnambiguousDuration() {
         let versions = [(ordinal: 2, seconds: Optional(240)), (ordinal: 5, seconds: Optional(258))]
         #expect(LocalCatalog.recording(versions, duration: nil) == nil)

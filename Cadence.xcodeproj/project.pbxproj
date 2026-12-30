@@ -15,6 +15,7 @@
 		4CE76246D667071D9544EB76 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E12B7144F92806456FB7AC2 /* Player.swift */; };
 		55CCEB3E7931A4F17935F67E /* Spotify in Frameworks */ = {isa = PBXBuildFile; productRef = BBF3A0AB11B600A8562BEC80 /* Spotify */; };
 		56E3CA7D07378067C78E33D4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2853B8D1FE336FB781CDD2CD /* Assets.xcassets */; };
+		596B7706A6C44BAC961E4448 /* GRDB-LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 3CDFF50719674B7ABF238949 /* GRDB-LICENSE */; };
 		71445E63591E565758F476F9 /* TagManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B6759F8CF4FBC035F443082 /* TagManager.swift */; };
 		92F43DCF43B0F42C5905EF40 /* Fixtures in Frameworks */ = {isa = PBXBuildFile; productRef = 222DF260BBEBF564F7DE8949 /* Fixtures */; };
 		A0B10965E26138F42C677BE1 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 43317AAB3D8313E9EB189C3C /* Storage */; };
@@ -70,6 +71,7 @@
 		2336ABA33A591DB272E55444 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		2747B5C0BD75EFECA1D2569B /* Cadence.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cadence.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2853B8D1FE336FB781CDD2CD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		3CDFF50719674B7ABF238949 /* GRDB-LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = "GRDB-LICENSE"; sourceTree = "<group>"; };
 		4920827FD912F5C8948C8B86 /* awesome-spotify */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "awesome-spotify"; path = .; sourceTree = SOURCE_ROOT; };
 		4F456433D2A424E6A501E1CC /* CadenceUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CadenceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5184719AA73E951FC865F272 /* SpotifyBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyBrowser.swift; sourceTree = "<group>"; };
@@ -120,6 +122,7 @@
 			isa = PBXGroup;
 			children = (
 				2853B8D1FE336FB781CDD2CD /* Assets.xcassets */,
+				3CDFF50719674B7ABF238949 /* GRDB-LICENSE */,
 				54A336AE10C79F0C038C3530 /* CadenceApp.swift */,
 				A1FA7B3C83AC7CA6EB714017 /* Editing.swift */,
 				72929F287953FA065D0D10C7 /* LibraryCommands.swift */,
@@ -258,6 +261,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				56E3CA7D07378067C78E33D4 /* Assets.xcassets in Resources */,
+				596B7706A6C44BAC961E4448 /* GRDB-LICENSE in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

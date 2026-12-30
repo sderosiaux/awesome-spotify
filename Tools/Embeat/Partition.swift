@@ -163,7 +163,7 @@ func pack(
     let stage = path.appendingPathExtension("tmp")
     let rows = labels.count
     // Scatter into bounded RAM once, then write sequentially. Avoid millions of random disk reads.
-    let packed = UnsafeMutablePointer<SIMD8<Float16>>.allocate(capacity: rows * 8)
+    let packed = UnsafeMutablePointer<SoundRow.PackedLane>.allocate(capacity: rows * 8)
     defer { packed.deallocate() }
     var cursor = bounds
     let vectors = UnsafeRawPointer(src).assumingMemoryBound(to: SIMD8<Float>.self)
@@ -171,7 +171,7 @@ func pack(
         let bin = Int(labels[row])
         let dest = packed + cursor[bin] * 8
         let source = vectors + row * 8
-        for j in 0..<8 { dest[j] = SIMD8<Float16>(source[j]) }
+        try SoundRow.pack(source, into: dest)
         cursor[bin] += 1
     }
     log("Writing \(rows) half precision rows")

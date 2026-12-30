@@ -2,6 +2,10 @@
 
 **Cadence** is a native Mac app for discovering music on Spotify with Apple Intelligence.
 
+[**Download Cadence for Mac ↓**](https://github.com/sderosiaux/awesome-spotify/releases/latest/download/Cadence.dmg) · macOS 14+ · Apple silicon and Intel · [First launch](#try-cadence-on-your-mac)
+
+Apple hasn't notarized this build. Spotify search requires Premium and your own Spotify Client ID. You can try the demo or play pasted links through Spotify Desktop without a Client ID.
+
 Start with a song you have on repeat. Keep the pulse, try something softer, or ask for *the same slow build, but with guitars*.
 
 <picture>
@@ -11,7 +15,7 @@ Start with a song you have on repeat. Keep the pulse, try something softer, or a
 
 Click a cover to play it and see where it leads. Curious about the turn you missed? Click an earlier cover in the top bar to go back without interrupting the music.
 
-[Try Cadence](#try-cadence-on-your-mac) · [How recommendations work](#how-recommendations-work) · [Save a moment](#save-the-moment-at-421)
+[How recommendations work](#how-recommendations-work) · [Save a moment](#save-the-moment-at-421) · [Set up Spotify](#try-cadence-on-your-mac)
 
 ## Start with a feeling
 
@@ -43,9 +47,15 @@ Open **Moments** with ⌘6. Describe the drop to find others you've marked, or c
 
 ## Try Cadence on your Mac
 
-Clone `awesome-spotify`, open [Cadence.xcodeproj](Cadence.xcodeproj) in Xcode and press ⌘R with the **Cadence** scheme selected. Cadence runs on macOS 14+. On-device AI requires macOS 26+ with Apple Intelligence enabled. Basic search works without it.
+Open [Cadence.dmg](https://github.com/sderosiaux/awesome-spotify/releases/latest/download/Cadence.dmg), drag **Cadence** into **Applications** and open it from there. The [release page](https://github.com/sderosiaux/awesome-spotify/releases/latest) includes a SHA-256 checksum.
 
-Choose **File → Explore Demo Library**, select *Glass Harbor* and click **Explore from here**. Return to **File → Open Personal Library** to connect Spotify.
+The app has an ad hoc signature. If macOS says it can't verify the developer, read [Apple's guidance](https://support.apple.com/en-us/102445). Only if you trust this build, go to **System Settings → Privacy & Security → Open Anyway** after the first attempt.
+
+**Play a song you know.** Open Spotify Desktop, copy a track link and press ⌘I in Cadence to import it. Select the track, press Return and allow Cadence to control Spotify. This works without a Client ID.
+
+**Try the silent demo.** Choose **File → Explore Demo Library**, select *Glass Harbor* and click **Explore from here**. Return to **File → Open Personal Library** to connect Spotify.
+
+For search and recommendations, follow the Spotify setup below. Basic search works without Apple Intelligence or the Embeat files. On-device AI requires macOS 26+ on Apple silicon with Apple Intelligence enabled.
 
 <details>
 <summary><strong>Connect Spotify and play through your browser or another device</strong></summary>
@@ -55,7 +65,7 @@ Choose **File → Explore Demo Library**, select *Glass Harbor* and click **Expl
 3. In **Cadence → Settings → Spotify**, paste the public Client ID, leave **Playback & queue** enabled and click **Connect**. Approve access in your browser. Saved tracks and playlists are optional.
 4. Choose an output at the bottom of Cadence. For playback without Spotify Desktop, choose **Open Web Player**, sign in and keep the tab open. Start a song there if the browser doesn't appear, then refresh the device list.
 
-Spotify handles playback. With Spotify Connect, Option-click a cover to start at 2:00 on longer tracks. You can also skip developer setup and use ⌘I to import links, then play them through Spotify Desktop with macOS Automation permission.
+Spotify handles playback. With Spotify Connect, Option-click a cover to start at 2:00 on longer tracks.
 
 </details>
 
@@ -71,7 +81,7 @@ Embeat compares whole tracks using characteristics such as tempo and energy. **P
 </details>
 
 <details>
-<summary><strong>Keep your discoveries and back up your library</strong></summary>
+<summary><strong>Privacy, local data and backups</strong></summary>
 
 Press B to listen later, S to snooze a track or T to tag it. Build a [smart playlist](assets/rule-editor.png) with ⇧⌘N. Your edits stay on this Mac.
 
@@ -79,14 +89,14 @@ Press B to listen later, S to snooze a track or T to tag it. Build a [smart play
 
 **Disconnect Spotify** removes those Spotify-only tracks and edits, Spotify pins, cached results, credentials, Moments and audio profiles. **Erase Local Data** clears the whole personal library but leaves Spotify authorization in Keychain. Both clear undo history. The Embeat catalog is separate.
 
-Cadence sends search terms and playback requests to Spotify. Spotify results stay out of the language model. You can clear past searches in **Settings → Library**. The offline artist and style index uses [Wikidata](https://www.wikidata.org/wiki/Wikidata:WikiProject_Music) (CC0).
+Cadence sends search terms and playback requests to Spotify and fetches artwork from Spotify. The app has no analytics or Cadence server. Spotify results stay out of the language model. You can clear past searches in **Settings → Library**. The offline artist and style index uses [Wikidata](https://www.wikidata.org/wiki/Wikidata:WikiProject_Music) (CC0).
 
 </details>
 
 <details>
-<summary><strong>Build from the terminal and run tests</strong></summary>
+<summary><strong>Build from source and run tests</strong></summary>
 
-The project was built with Xcode 27.2. The first build fetches GRDB and the pinned DuckDB library used to read Parquet files.
+Open [Cadence.xcodeproj](Cadence.xcodeproj) in Xcode and press ⌘R with the **Cadence** scheme selected, or build from the terminal. The first build fetches GRDB and the pinned DuckDB library used to read Parquet files. This release was built with Xcode 27.2.
 
 ```sh
 git clone https://github.com/sderosiaux/awesome-spotify.git
@@ -96,6 +106,8 @@ xcodebuild -project Cadence.xcodeproj -scheme Cadence -destination 'platform=mac
   -onlyUsePackageVersionsFromResolvedFile build
 open .build/xcode-release/Build/Products/Release/Cadence.app
 ```
+
+Run `Tools/package-mac.sh` to create the universal disk image and checksum in `.build/distribution/`.
 
 Run `swift test` for package tests. The optional UI tests use the keyboard and pointer. Quit Cadence before running them.
 
