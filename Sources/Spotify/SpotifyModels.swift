@@ -121,7 +121,7 @@ public enum SpotifyError: LocalizedError, Equatable, Sendable {
         case .uncertainPlayback: "Spotify didn’t confirm the command. Check playback before trying again."
         case .unsupportedControl: "This player doesn’t support that control."
         case .selectionLimit: "Choose up to \(WebPlayback.selectionLimit) tracks, starting at the selected row."
-        case .demo: "Demo tracks can only play in the demo library."
+        case .demo: "This is not a Spotify track."
         case .rateLimited(let until, let quota):
             "\(quota ? "Spotify quota exhausted" : "Too many Spotify requests"). Try again after \(until.formatted(date: .abbreviated, time: .standard))."
         case .http(let code): "Spotify couldn’t complete the request (HTTP \(code)). Try again later."

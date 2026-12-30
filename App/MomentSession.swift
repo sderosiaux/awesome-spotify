@@ -31,7 +31,7 @@ extension Workspace {
     var momentURL: URL { directory.appending(path: "Moments.sqlite") }
 
     func lovePlayingMoment() {
-        guard spotify.connected, !demo, let track = player.state.track, let position = player.positionMS,
+        guard spotify.connected, let track = player.state.track, let position = player.positionMS,
             position < (track.durationMS ?? Int.max), !moments.saving
         else { return }
         let point = MomentPoint(track: track.id, milliseconds: position)
@@ -40,7 +40,7 @@ extension Workspace {
     }
 
     func showMoments(_ track: TrackInfo? = nil, position: Int? = nil) {
-        guard spotify.connected, !demo else { return }
+        guard spotify.connected else { return }
         let anchor = (track ?? player.state.track).map { spotify.info($0.id) ?? $0 }
         let page = stage == .moments ? nil : listeningPage()
         if stage != .moments { moments.origin = stage }

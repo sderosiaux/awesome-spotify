@@ -33,7 +33,7 @@ extension Workspace {
     }
 
     func chooseOutput(_ device: SpotifyDevice?, playing track: TrackStart?) {
-        guard !demo, spotify.hasPlayback, !player.busy, device?.canPlay != false else { return }
+        guard spotify.hasPlayback, !player.busy, device?.canPlay != false else { return }
         guard device != nil || (track?.positionMS ?? 0) == 0 else { return }
         defaults.set(device != nil, forKey: "personal.preferConnect")
         player = device.map { Player(client: spotify.client, device: $0) } ?? Player()

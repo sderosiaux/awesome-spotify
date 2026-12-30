@@ -138,18 +138,12 @@ struct Sidebar: View {
             }
             Divider()
             Menu {
-                Button(model.demo ? "Open Personal Library" : "Explore Demo Library") {
-                    Task { await model.open(demo: !model.demo) }
-                }
                 Button("New Smart Playlist…", action: model.newPlaylist).disabled(!model.editable)
                 Button("Manage Tags…") { model.sheet = .manageTags }.disabled(!model.editable)
                 Button("Settings…") { openSettings() }
             } label: {
-                Label(
-                    model.demo ? "Demo Library" : "Personal Library",
-                    systemImage: model.demo ? "testtube.2" : "internaldrive"
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Label("Personal Library", systemImage: "internaldrive")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .menuStyle(.borderlessButton).padding(14)
         }

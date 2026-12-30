@@ -21,8 +21,6 @@ struct TrackTable: View {
         if !model.sound.popularityReady || available < (model.source == .search ? 875 : 995) {
             hidden.append("popularity")
         }
-        if model.demo { hidden.append(contentsOf: ["plays", "year", "album", "number", "popularity"]) }
-        if model.demo, width >= 640 { hidden.removeAll { $0 == "added" } }
         return Binding {
             var value = columns
             for key in hidden { value[visibility: key] = .hidden }
@@ -39,13 +37,13 @@ struct TrackTable: View {
         TableColumn("Track", sortUsing: ColumnSort(field: .title)) { (song: Song) in
             TrackTitle(song: song, current: model.player.state.track?.id == song.entry.trackID)
         }
-        .width(min: 128, ideal: model.demo ? 225 : 148)
+        .width(min: 128, ideal: 148)
         .customizationID("track")
         .disabledCustomizationBehavior(.visibility)
         TableColumn("Artist", sortUsing: ColumnSort(field: .artist)) { (song: Song) in
             Text(song.artist).foregroundStyle(.secondary).lineLimit(1).help(song.artist)
         }
-        .width(min: 86, ideal: model.demo ? 150 : 99)
+        .width(min: 86, ideal: 99)
         .customizationID("artist")
         TableColumn("Album", sortUsing: ColumnSort(field: .album)) { (song: Song) in
             Text(song.info?.album ?? "—").foregroundStyle(.secondary).lineLimit(1).help(
@@ -94,7 +92,7 @@ struct TrackTable: View {
         TableColumn("Tags") { (song: Song) in
             Chips(tags: song.tags, limit: width >= 560 ? 2 : 1)
         }
-        .width(min: 72, ideal: model.demo ? 152 : 86)
+        .width(min: 72, ideal: 86)
         .customizationID("tags")
         TableColumn(model.source == .saved ? "Saved" : "Added", sortUsing: ColumnSort(field: .added, order: .reverse)) {
             (song: Song) in
@@ -139,9 +137,7 @@ struct TrackTable: View {
                         }
                     }
                 }
-                if !model.demo {
-                    Link("Open in Spotify", destination: entry.trackID.url)
-                }
+                Link("Open in Spotify", destination: entry.trackID.url)
                 if ids.count == 1 {
                     if let track = model.info(for: entry.trackID), model.spotify.connected {
                         StartTimeActions(model: model, track: track)
@@ -162,7 +158,7 @@ struct TrackTable: View {
                 Divider()
                 Group {
                     Button("Tag…", systemImage: "tag") { model.sheet = .tags(model.entries(for: ids)) }
-                    if ids.count == 1, !model.demo {
+                    if ids.count == 1 {
                         Button("Edit My Plays…", systemImage: "number") { model.sheet = .playCounts(entry.trackID) }
                     }
                     if model.spotify.connected, !model.source.isProviderSource {
@@ -258,14 +254,14 @@ struct EmptyTracks: View {
                     Button("All Tracks") { model.navigate(to: .all) }
                 }
             }
-        } else if model.library.entries.isEmpty && !model.demo {
+        } else if model.library.entries.isEmpty {
             ContentUnavailableView {
                 Label("No tracks yet", systemImage: "music.note.list").foregroundStyle(.primary)
             } description: {
                 Text(
                     model.spotify.connected
                         ? "Add or tag a Spotify track to see it in All Tracks."
-                        : "Paste Spotify links or connect to browse your music.")
+                        : "Connect Spotify to browse your music, or import track links.")
             } actions: {
                 if model.spotify.connected {
                     if model.spotify.sources.contains(.saved) {
@@ -277,11 +273,9 @@ struct EmptyTracks: View {
                     }
                     Button("Search Spotify") { model.navigate(to: .search) }
                 } else {
-                    Button("Import Tracks…") { model.sheet = .paste("") }
-                        .buttonStyle(.borderedProminent).controlSize(.large).disabled(!model.editable)
                     Button("Connect Spotify…") { openSettings() }
-                    Button("Explore Demo Library") { Task { await model.open(demo: true) } }
-                        .buttonStyle(.link)
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                    Button("Import Tracks…") { model.sheet = .paste("") }.disabled(!model.editable)
                 }
             }
         } else if model.source == .snoozed {
@@ -330,7 +324,7 @@ struct TrackInspector: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(song.title).font(.title3.bold()).textSelection(.enabled)
                         if !song.artist.isEmpty { Text(song.artist).foregroundStyle(.secondary) }
-                        if !model.demo { Link("Open in Spotify ↗", destination: song.entry.trackID.url).font(.callout) }
+                        Link("Open in Spotify ↗", destination: song.entry.trackID.url).font(.callout)
                     }
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {

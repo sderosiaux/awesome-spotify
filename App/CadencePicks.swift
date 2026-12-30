@@ -57,7 +57,7 @@ final class PickSession {
     // A button or entering Picks initiates a search. Rating a track only reorders the current set.
     func load(_ model: Workspace, catalog: Bool, more: Bool) async {
         let browser = model.spotify
-        guard browser.connected, !model.demo else { return }
+        guard browser.connected else { return }
         request += 1
         let current = request
         loading = true

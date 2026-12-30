@@ -32,13 +32,15 @@ final class CadenceUITests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
         }
         let window = app.windows.firstMatch
-        XCTAssertTrue(window.links["Explore Demo Library"].waitForExistence(timeout: 10))
+        XCTAssertTrue(window.buttons["Connect Spotify…"].waitForExistence(timeout: 10))
+        XCTAssertFalse(window.links["Explore Demo Library"].exists)
         resize(window, to: 1120)
         capture(window, name: "First launch")
-        window.links["Explore Demo Library"].click()
+        app.terminate()
+        app.launchEnvironment["CADENCE_TEST_LIBRARY"] = "1"
+        app.launch()
         let track = window.staticTexts["Glass Harbor"].firstMatch
         XCTAssertTrue(track.waitForExistence(timeout: 8))
-        capture(window, name: "Demo")
         app.typeKey("2", modifierFlags: .command)
         XCTAssertTrue(window.tables.firstMatch.waitForExistence(timeout: 4))
         track.click()
@@ -172,7 +174,8 @@ final class CadenceUITests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let app = XCUIApplication()
         app.launchEnvironment["CADENCE_TEST_ROOT"] = root.path
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "--demo", "--dark"]
+        app.launchEnvironment["CADENCE_TEST_LIBRARY"] = "1"
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "--dark"]
         app.launch()
         defer {
             app.terminate()

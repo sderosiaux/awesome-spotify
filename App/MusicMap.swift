@@ -43,7 +43,6 @@ struct MusicMap: View {
         Ink.sounds[model.exploring ? model.trail.current.colorIndex ?? 1 : 1]
     }
     private var heading: String {
-        if model.demo { return "Follow a mood" }
         if let label = deck?.soundLabel { return label.isEmpty ? "By sound" : "By sound · " + label }
         if let artist = track.primaryArtist { return "From \(artist)" }
         return "Where to next?"
@@ -247,7 +246,6 @@ private struct PathButton: View {
 
     private var size: CGFloat { height - 16 }
     private var connection: String {
-        if model.demo { return mix.title }
         if mix.source == .sound {
             return [mix.title, mix.leadMeasurement].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         }

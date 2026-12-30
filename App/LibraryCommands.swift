@@ -45,7 +45,7 @@ struct LibraryCommands: Commands {
             Divider()
             if model.snapshot.readOnlyReason == nil {
                 Button("Import Play Counts…") { model.sheet = .playCounts(nil) }
-                    .disabled(model.demo || !model.editable || model.sheet != nil)
+                    .disabled(!model.editable || model.sheet != nil)
                 Button("Back Up Library…") { model.export() }
                     .disabled(!model.editable || model.sheet != nil)
                 Button("Restore Library…") { model.restorePreview() }
@@ -62,7 +62,7 @@ extension Workspace {
         guard let store else { return }
         let raw = snapshot.readOnlyReason != nil
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = raw ? "Cadence Recovery.sqlite" : demo ? "Cadence Demo.json" : "Cadence Library.json"
+        panel.nameFieldStringValue = raw ? "Cadence Recovery.sqlite" : "Cadence Library.json"
         panel.message =
             raw
             ? "Choose a new file name for a complete database copy."
@@ -263,12 +263,10 @@ struct CommandField: View {
                 CommandChoice(title: text, symbol: source.symbol, detail: category) { model.navigate(to: source) })
         }
         if model.editable {
-            if !model.demo {
-                options.append(
-                    CommandChoice(title: "Import Tracks", symbol: "square.and.arrow.down", detail: "⌘I") {
-                        model.sheet = .paste("")
-                    })
-            }
+            options.append(
+                CommandChoice(title: "Import Tracks", symbol: "square.and.arrow.down", detail: "⌘I") {
+                    model.sheet = .paste("")
+                })
             options.append(
                 CommandChoice(title: "New Smart Playlist", symbol: "plus", detail: "⇧⌘N", action: model.newPlaylist))
             options.append(CommandChoice(title: "Manage Tags", symbol: "tag", detail: "Edit") { model.sheet = .manageTags })

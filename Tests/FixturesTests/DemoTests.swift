@@ -1,5 +1,4 @@
 import Domain
-import Fixtures
 import Foundation
 import Spotify
 import Storage
@@ -7,7 +6,7 @@ import Testing
 
 @Test func demoSnapshotSurvivesEditsAndNeverAcceptsRealReferences() async throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let library = Demo.library(at: now)
+    let library = LibraryFixture.library(at: now)
     let demo = try await LibraryStore.open(seed: library)
     let player = FakePlayer()
     let tracks = library.entries.prefix(4).map(\.trackID)

@@ -161,11 +161,6 @@ public actor LibraryStore {
         try commit(Library(), operation: .purge)
     }
 
-    public func resetDemo(to seed: Library) throws -> Snapshot {
-        guard isDemo else { throw LibraryError("Open the demo library to reset it.") }
-        return try commit(seed, operation: .purge)
-    }
-
     private enum Operation { case edit, undo, redo, purge }
 
     // No suspension between selecting the old state, committing and publishing.
@@ -212,7 +207,7 @@ public actor LibraryStore {
     private static func validate(_ library: Library, demo: Bool) throws {
         try library.validate()
         guard !demo || library.playCounts == nil, library.entries.allSatisfy({ $0.trackID.isDemo == demo }) else {
-            throw LibraryError("Personal and demo tracks must stay in separate libraries.")
+            throw LibraryError("This track belongs to a different library.")
         }
     }
 
@@ -238,7 +233,7 @@ public actor LibraryStore {
             throw LibraryError("Choose a valid Cadence backup with supported rules.")
         }
         guard archive.version == 1 else { throw LibraryError("Unsupported backup version.") }
-        guard archive.demo == isDemo else { throw LibraryError("Open the matching personal or demo workspace.") }
+        guard archive.demo == isDemo else { throw LibraryError("This backup belongs to a different library.") }
         var candidate = archive.library
         guard !candidate.entries.contains(where: { $0.provenance == .provider }),
             !candidate.pins.contains(where: \.isProviderSource)

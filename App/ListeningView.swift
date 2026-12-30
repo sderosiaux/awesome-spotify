@@ -67,10 +67,7 @@ struct ListeningView: View {
         }
         let candidates: [Song]
         if catalog {
-            candidates =
-                model.demo
-                ? model.library.entries.compactMap { model.info(for: $0.trackID) }.map(model.song)
-                : picks.batch.map(model.song)
+            candidates = picks.batch.map(model.song)
         } else {
             candidates = branch == nil ? model.songs : results.map(model.song)
         }
@@ -183,7 +180,7 @@ struct ListeningView: View {
                                 .padding(.top, current == nil ? 25 : 0)
                         }
                     } else if !model.following, model.source == .all, model.filter.isEmpty,
-                        !model.demo, model.library.entries.isEmpty
+                        model.library.entries.isEmpty
                     {
                         ListeningStart(model: model)
                     } else if !model.following {
@@ -408,7 +405,7 @@ struct ListeningView: View {
                         }.buttonStyle(PressStyle(compact: true)).labelStyle(.iconOnly)
                     }
                     if catalog {
-                        if !model.demo && !picks.loading
+                        if !picks.loading
                             && (picks.issue != nil || picks.canContinue(model.pickRules.queries))
                         {
                             Button(picks.issue != nil ? "Try Again" : "More Picks", systemImage: "arrow.right.circle") {
@@ -448,7 +445,7 @@ struct ListeningView: View {
                     HStack {
                         if catalog {
                             Text(
-                                picks.canContinue(model.pickRules.queries) && !model.demo
+                                picks.canContinue(model.pickRules.queries)
                                     ? "No undecided tracks in this batch. Try More Picks."
                                     : "No fresh picks here. Love another track to open up a new search.")
                             Button("Browse") { model.stage = .library }
@@ -498,19 +495,15 @@ struct ListeningView: View {
         VStack(alignment: .leading, spacing: 23) {
             if current == nil {
                 Label("Now Playing", systemImage: "waveform").font(.largeTitle.bold())
-                Text(
-                    model.demo
-                        ? "Pick a demo track to try the player."
-                        : "Start a mix in Spotify and follow along here. Your reactions stay in Cadence."
-                )
-                .foregroundStyle(Ink.quiet).fixedSize(horizontal: false, vertical: true)
+                Text("Start a mix in Spotify and follow along here. Your reactions stay in Cadence.")
+                    .foregroundStyle(Ink.quiet).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
                 if player.adapter.capabilities.liveQueue {
                     Button("Show Spotify Queue", systemImage: "list.bullet") { explore(.queue) }
                         .buttonStyle(PressStyle(prominent: true))
                 }
-                if current == nil, !model.demo {
+                if current == nil {
                     if model.spotify.hasPlayback {
                         Button("Choose Output", systemImage: "hifispeaker") { model.sheet = .output(nil) }
                             .buttonStyle(PressStyle(prominent: !player.adapter.capabilities.liveQueue))
@@ -635,7 +628,7 @@ private struct Spotlight: View {
                     .accessibilityLabel("Track actions").help("Queue, start time, versions, tags and more")
                 }
             }.padding(.top, 16)
-            if let info = song.info, model.spotify.connected || model.demo {
+            if let info = song.info, model.spotify.connected {
                 Button("Explore from here", systemImage: "arrow.triangle.branch") { model.explore(from: info) }
                     .buttonStyle(.plain).foregroundStyle(Ink.action).font(.callout.weight(.semibold))
                     .padding(.top, 14)

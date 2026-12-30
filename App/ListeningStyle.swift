@@ -148,9 +148,7 @@ struct Sleeve: View {
 
     var body: some View {
         Group {
-            if let id = track?.id, id.isDemo, let index = Int(id.rawValue.suffix(11)) {
-                Image(String(format: "DemoSleeve%02d", index)).resizable().scaledToFit()
-            } else if let remote, remote.url == url {
+            if let remote, remote.url == url {
                 Image(nsImage: remote.image).resizable().scaledToFit()
             } else if let track, !track.artist.isEmpty, track.artwork == nil {
                 let index = track.id.rawValue.utf8.reduce(0) { ($0 * 31 + Int($1)) % 997 }

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9C7AC2EB19AB428695847915 /* LibraryFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52BCE177F24A47E8B029EFF6 /* LibraryFixture.swift */; };
 		036CCF0C82795009CDBE3F42 /* RuleEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0476222099CD290DBD6872DA /* RuleEditor.swift */; };
 		22CD1DCA394F6E597F9C86D6 /* LibraryCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72929F287953FA065D0D10C7 /* LibraryCommands.swift */; };
 		2D2AF7DEEE03D014F217A271 /* Sidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB096FF701A46755428FFF84 /* Sidebar.swift */; };
@@ -17,7 +18,6 @@
 		56E3CA7D07378067C78E33D4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2853B8D1FE336FB781CDD2CD /* Assets.xcassets */; };
 		596B7706A6C44BAC961E4448 /* GRDB-LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 3CDFF50719674B7ABF238949 /* GRDB-LICENSE */; };
 		71445E63591E565758F476F9 /* TagManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B6759F8CF4FBC035F443082 /* TagManager.swift */; };
-		92F43DCF43B0F42C5905EF40 /* Fixtures in Frameworks */ = {isa = PBXBuildFile; productRef = 222DF260BBEBF564F7DE8949 /* Fixtures */; };
 		A0B10965E26138F42C677BE1 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 43317AAB3D8313E9EB189C3C /* Storage */; };
 		C11FCFFE7DE74D7B1B6BD57A /* Editing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1FA7B3C83AC7CA6EB714017 /* Editing.swift */; };
 		C48E629A9E14BFCF2C97B7DC /* CadenceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54A336AE10C79F0C038C3530 /* CadenceApp.swift */; };
@@ -52,6 +52,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		52BCE177F24A47E8B029EFF6 /* LibraryFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/FixturesTests/LibraryFixture.swift; sourceTree = SOURCE_ROOT; };
 		0476222099CD290DBD6872DA /* RuleEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleEditor.swift; sourceTree = "<group>"; };
 		1A2C11E97435F0942B57E063 /* TrackTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackTable.swift; sourceTree = "<group>"; };
 		1DB7A7B3430CC7FDCB959535 /* CadenceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadenceUITests.swift; sourceTree = "<group>"; };
@@ -93,7 +94,6 @@
 				CA7DEBC92273F86FC09DB926 /* Domain in Frameworks */,
 				A0B10965E26138F42C677BE1 /* Storage in Frameworks */,
 				55CCEB3E7931A4F17935F67E /* Spotify in Frameworks */,
-				92F43DCF43B0F42C5905EF40 /* Fixtures in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -112,6 +112,7 @@
 			isa = PBXGroup;
 			children = (
 				80927EF57C41AC62B2B634ED /* App */,
+				52BCE177F24A47E8B029EFF6 /* LibraryFixture.swift */,
 				BE9D6ACC5D9D37512579251A /* Packages */,
 				55F295391B701FB3475EB99F /* UITests */,
 				ADFE63F9A7B11522B6C8E81A /* Products */,
@@ -190,7 +191,6 @@
 				F0FF9894B8DBE8E0BE752C96 /* Domain */,
 				43317AAB3D8313E9EB189C3C /* Storage */,
 				BBF3A0AB11B600A8562BEC80 /* Spotify */,
-				222DF260BBEBF564F7DE8949 /* Fixtures */,
 			);
 			productName = Cadence;
 			productReference = 2747B5C0BD75EFECA1D2569B /* Cadence.app */;
@@ -336,6 +336,7 @@
 				B313F2062EC14669AD5759F2 /* MomentView.swift in Sources */,
 				DACF7A094D2D4ABE9BE3388E /* MomentSession.swift in Sources */,
 				D9383D431EE6340BAAD808B9 /* Workspace.swift in Sources */,
+				9C7AC2EB19AB428695847915 /* LibraryFixture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -359,7 +360,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -369,7 +370,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.cadence.organizer;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -385,9 +386,10 @@
 				CODE_SIGN_ENTITLEMENTS = App/Cadence.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = LibraryFixture.swift;
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -397,7 +399,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = app.cadence.organizer;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -604,10 +606,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		222DF260BBEBF564F7DE8949 /* Fixtures */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = Fixtures;
-		};
 		43317AAB3D8313E9EB189C3C /* Storage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Storage;

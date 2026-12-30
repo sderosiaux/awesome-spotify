@@ -85,7 +85,7 @@ enum LibraryDatabase {
         guard let metadata = try Row.fetchOne(db, sql: "SELECT * FROM workspace"),
             try metadata.decode(Bool.self, forColumn: "is_demo") == demo
         else {
-            throw LibraryError("Open the matching personal or demo workspace.")
+            throw LibraryError("This file belongs to a different library.")
         }
         var library = Library()
         // The read-only preflight also opens databases from before this migration.

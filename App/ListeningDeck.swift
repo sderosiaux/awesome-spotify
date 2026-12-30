@@ -48,17 +48,7 @@ final class ListeningDeck {
         let request = attempt
         issue = nil
         defer { if request == attempt { loading = false } }
-        guard track.id == anchor, model.demo || browser.connected else { return }
-        if model.demo {
-            // Demo music is silent. Its own Mood and Activity tags are the only source of relationships.
-            let tracks = model.library.entries.filter { $0.trackID != anchor }.shuffled()
-            mixes = model.library.tags.compactMap { tag in
-                let matches = tracks.filter { $0.tagIDs.contains(tag.id) }.compactMap { model.info(for: $0.trackID) }
-                guard !matches.isEmpty else { return nil }
-                return DirectionMix(title: tag.name, detail: "Demo tag", genre: nil, tracks: matches)
-            }.prefix(4).map { $0 }
-            return
-        }
+        guard track.id == anchor, browser.connected else { return }
         do {
             // Rapid arrow-key browsing should not launch model or catalog work for each intermediate cover.
             if !shuffle { try await Task.sleep(for: .milliseconds(model.sound.ready ? 65 : 250)) }
@@ -136,7 +126,7 @@ final class ListeningDeck {
 extension DiscoverySession {
     func prepareHome(in model: Workspace, reload: Bool = false) async {
         let browser = model.spotify
-        guard browser.connected, !model.demo, reload || !ready else { return }
+        guard browser.connected, reload || !ready else { return }
         homeIssue = nil
         let entries = model.library.entries.reversed().filter { $0.reaction != .pass && !$0.isSnoozed(at: model.now) }
         let ids = Array(

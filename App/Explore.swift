@@ -189,14 +189,10 @@ struct TrackOptions: View {
                 Button("Add to Cadence", systemImage: "plus.circle") { model.addToLibrary([song.entry]) }
             }
             Button("Tag…", systemImage: "tag") { model.sheet = .tags([song.entry]) }
-            if !model.demo {
-                Button("Edit My Plays…", systemImage: "number") { model.sheet = .playCounts(song.entry.trackID) }
-            }
+            Button("Edit My Plays…", systemImage: "number") { model.sheet = .playCounts(song.entry.trackID) }
         }.disabled(!model.canKeep(song.entry))
-        if !model.demo {
-            Divider()
-            Link("Open in Spotify ↗", destination: song.entry.trackID.url)
-        }
+        Divider()
+        Link("Open in Spotify ↗", destination: song.entry.trackID.url)
     }
 }
 
@@ -243,7 +239,7 @@ struct ListeningStart: View {
                 DiscoveryLinks(model: model).padding(.top, 18)
             } else {
                 Text(
-                    "Connect Spotify to browse your music and follow what’s playing in the web player. You can also start with a track link."
+                    "Start with a song you love and find your next one. Connect with Spotify Premium and your own Spotify Client ID."
                 )
                 .font(.title3).foregroundStyle(Ink.quiet).frame(maxWidth: 470, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -252,7 +248,6 @@ struct ListeningStart: View {
                     Button("Import Tracks…") { model.sheet = .paste("") }
                         .buttonStyle(PressStyle()).disabled(!model.editable)
                 }
-                Button("Explore Demo Library") { Task { await model.open(demo: true) } }.buttonStyle(.link)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
             .padding(40).background(ListeningBackdrop())

@@ -152,7 +152,7 @@ public struct Library: Sendable, Codable, Hashable {
         for entry in entries {
             guard entry.tagIDs.isSubset(of: tagIDs) else { throw LibraryError("A track refers to a missing tag.") }
             guard entry.trackID.isDemo == (entry.provenance == .demo) else {
-                throw LibraryError("Keep demo tracks in the demo library.")
+                throw LibraryError("This track belongs to a different library.")
             }
             guard entry.addedAt.timeIntervalSinceReferenceDate.isFinite,
                 entry.snoozedUntil?.timeIntervalSinceReferenceDate.isFinite != false

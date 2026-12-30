@@ -1,6 +1,5 @@
 import AppKit
 import Domain
-import Fixtures
 import Observation
 import Spotify
 import Storage
@@ -84,7 +83,6 @@ struct ColumnSort: SortComparator, Codable {
 @MainActor @Observable
 final class Workspace {
     private(set) var snapshot = Snapshot()
-    private(set) var demo = false
     private(set) var loading = false
     private(set) var now = Date()
     private(set) var songs: [Song] = []
@@ -104,7 +102,7 @@ final class Workspace {
     private(set) var albumOrigin: ListeningStage = .library
 
     func showAlbums(artist: SpotifyArtist? = nil) {
-        guard spotify.connected, !demo else { return }
+        guard spotify.connected else { return }
         if stage != .albums { albumOrigin = stage }
         stage = .albums
         if let artist { spotify.albums.show(.appearsOn, artist: artist, in: spotify) }
@@ -113,7 +111,7 @@ final class Workspace {
     var returnStage: ListeningStage { stage == .moments ? moments.origin : stage == .albums ? albumOrigin : .library }
 
     var following: Bool { stage == .nowPlaying }
-    var offersPicks: Bool { demo || spotify.connected }
+    var offersPicks: Bool { spotify.connected }
     var stageTitle: String { title(for: stage) }
     func title(for stage: ListeningStage) -> String {
         switch stage {
@@ -210,26 +208,29 @@ final class Workspace {
         let local: [Source] = [.all, .untagged, .snoozed] + Reaction.allCases.map(Source.reaction)
         return local + library.playlists.map { .playlist($0.id) } + library.tags.map { .tag($0.id) } + spotify.sources
     }
-    private var workspaceKey: String { demo ? "demo" : "personal" }
+    private let workspaceKey = "personal"
     private var sortKey: String { workspaceKey + ".sort." + titleKey }
     private var titleKey: String { (try? JSONEncoder().encode(source))?.base64EncodedString() ?? "all" }
 
-    func start() async {
-        guard store == nil, !loading else { return }
-        await open(demo: defaults.bool(forKey: "demo") || CommandLine.arguments.contains("--demo"))
+    private func openLibrary() async throws -> LibraryStore {
+        #if DEBUG
+            if LibraryFixture.requested {
+                return try await LibraryStore.open(
+                    at: directory.appending(path: "UITest.sqlite"), seed: LibraryFixture.library(at: Date()))
+            }
+        #endif
+        return try await LibraryStore.open(at: directory.appending(path: "Library.sqlite"))
     }
 
-    func open(demo requested: Bool) async {
-        guard !loading, !spotify.signingIn else { return }
+    func start() async {
+        guard store == nil, !loading else { return }
         loading = true
         defer { loading = false }
-        await pending?.value
         do {
-            let url = directory.appending(path: requested ? "Demo.sqlite" : "Library.sqlite")
-            let newStore = try await LibraryStore.open(at: url, seed: requested ? Demo.library(at: Date()) : nil)
+            let newStore = try await openLibrary()
             var initial = await newStore.snapshot()
             let browser = SpotifyBrowser()
-            if !requested, initial.readOnlyReason == nil {
+            if initial.readOnlyReason == nil {
                 let hasProviderData =
                     initial.library.entries.contains { $0.provenance == .provider }
                     || initial.library.pins.contains(where: \.isProviderSource)
@@ -248,15 +249,9 @@ final class Workspace {
                     }
                 }
             }
-            timer?.cancel()
-            try await moments.clear()
-            spotify.clearContent()
             spotify = browser
-            demo = requested
-            if !demo { sound.start() }
+            sound.start()
             store = newStore
-            defaults.set(demo, forKey: "demo")
-            player = Player(demo: demo)
             snapshot = initial
             sheet = nil
             errorMessage = nil
@@ -325,7 +320,9 @@ final class Workspace {
     }
 
     func info(for id: TrackID) -> TrackInfo? {
-        if demo { return Demo.info(for: id) }
+        #if DEBUG
+            if LibraryFixture.requested { return LibraryFixture.info(for: id) }
+        #endif
         return spotify.info(id) ?? player.state.track.flatMap { $0.id == id ? $0 : nil }
     }
 
@@ -336,7 +333,7 @@ final class Workspace {
     }
 
     func react(_ reaction: Reaction, to entry: Entry) {
-        guard canKeep(entry), entry.trackID.isDemo == demo else { return }
+        guard canKeep(entry) else { return }
         let instant = Date()
         edit(
             { library in
@@ -404,7 +401,7 @@ final class Workspace {
 
     // Use the underlying set instead of display order. Reranking never starts another lookup.
     var ratingRequest: RatingRequest? {
-        guard sound.popularityReady, !demo, stage == .library || exploring else { return nil }
+        guard sound.popularityReady, stage == .library || exploring else { return nil }
         if exploring {
             let page = trail.current
             return RatingRequest(
@@ -530,7 +527,6 @@ final class Workspace {
     }
 
     func importTracks(_ entries: [Entry]) {
-        guard !demo else { return }
         let tracks = Set(entries.map(\.trackID))
         edit(
             { $0.add(entries) },
@@ -581,7 +577,7 @@ final class Workspace {
     }
 
     func connect(clientID: String, port: UInt16, features: Set<SpotifyFeature>) async {
-        guard !demo, editable, !spotify.signingIn else { return }
+        guard editable, !spotify.signingIn else { return }
         defaults.set(clientID.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "spotify-client-id")
         spotify.setupError = nil
         spotify.signingIn = true
@@ -609,7 +605,7 @@ final class Workspace {
     }
 
     func disconnect() async {
-        guard !demo, editable, let store, !spotify.signingIn else { return }
+        guard editable, let store, !spotify.signingIn else { return }
         loading = true
         defer { loading = false }
         await pending?.value
@@ -635,15 +631,11 @@ final class Workspace {
         defer { loading = false }
         await pending?.value
         do {
-            if demo {
-                snapshot = try await store.resetDemo(to: Demo.library(at: Date()))
-            } else {
-                try await spotify.client.clearSearchCache()
-                try await moments.clear(erasing: momentURL)
-                if let account = spotify.binding?.accountID { await moments.open(url: momentURL, account: account) }
-                snapshot = try await store.erase()
-            }
-            player = Player(demo: demo)
+            try await spotify.client.clearSearchCache()
+            try await moments.clear(erasing: momentURL)
+            if let account = spotify.binding?.accountID { await moments.open(url: momentURL, account: account) }
+            snapshot = try await store.erase()
+            player = Player()
             spotify.clearContent()
             for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(workspaceKey + ".") {
                 defaults.removeObject(forKey: key)
@@ -651,7 +643,7 @@ final class Workspace {
             tableMode = false
             navigate(to: .all)
             tick()
-            return demo ? "Demo library reset." : "Local data erased."
+            return "Local data erased."
         } catch { return error.localizedDescription }
     }
 }

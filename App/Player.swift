@@ -1,5 +1,4 @@
 import Domain
-import Fixtures
 import Observation
 import Spotify
 import SwiftUI
@@ -17,7 +16,6 @@ struct TrackStart: Equatable, Sendable {
 @MainActor @Observable
 final class Player {
     let adapter: any PlaybackController
-    let demo: Bool
     let output: String
     let onDesktop: Bool
     private(set) var state = PlaybackState()
@@ -35,27 +33,28 @@ final class Player {
     var failure: String?
     var proposed: [TrackID]?
 
-    init(demo: Bool = false) {
-        self.demo = demo
-        onDesktop = !demo
-        output = demo ? "Demo player" : "Spotify Desktop"
-        if demo {
-            adapter = FakePlayer()
-        } else {
-            adapter = DesktopPlayback()
-            closed = !DesktopPlayback.isRunning
-        }
+    init() {
+        #if DEBUG
+            if LibraryFixture.requested {
+                onDesktop = false
+                output = "Test player"
+                adapter = FakePlayer()
+                return
+            }
+        #endif
+        onDesktop = true
+        output = "Spotify Desktop"
+        adapter = DesktopPlayback()
+        closed = !DesktopPlayback.isRunning
     }
 
     init(client: SpotifyClient, device: SpotifyDevice) {
-        demo = false
         onDesktop = false
         output = device.name
         adapter = WebPlayback(client: client, device: device)
     }
 
     func play(_ start: TrackStart) {
-        guard demo == start.id.isDemo else { return }
         if busy {
             // Keep only the last explicit click while Connect acknowledges the previous one.
             nextChoice = starting == start ? nil : start
@@ -82,7 +81,7 @@ final class Player {
     func playAll(_ entries: [Song], startingAt id: UUID?) {
         let start = entries.firstIndex { $0.id == id } ?? 0
         let ids = entries.dropFirst(start).map(\.entry.trackID)
-        guard !ids.isEmpty, ids.allSatisfy({ demo == $0.isDemo }) else { return }
+        guard !ids.isEmpty else { return }
         if ids.count > adapter.capabilities.selectionLimit {
             proposed = ids
             return
@@ -91,7 +90,7 @@ final class Player {
     }
 
     func playList(_ ids: [TrackID]) {
-        guard !ids.isEmpty, ids.allSatisfy({ demo == $0.isDemo }) else { return }
+        guard !ids.isEmpty else { return }
         run(snapshot: ids) { try await $0.playSelection(ids, startAt: 0) }
     }
 
@@ -172,7 +171,7 @@ final class Player {
                 try await command(adapter)
                 if let snapshot { selection = snapshot }
                 guard nextChoice == nil else { return }
-                if !readOnly, !demo, !onDesktop {
+                if !readOnly, !onDesktop {
                     try await Task.sleep(for: .milliseconds(320))
                 }
                 guard nextChoice == nil else { return }
@@ -222,7 +221,7 @@ struct Transport: View {
             if let failure = player.failure {
                 HStack {
                     Label(failure, systemImage: "exclamationmark.circle").fixedSize(horizontal: false, vertical: true)
-                    if let id = player.requested, !model.demo {
+                    if let id = player.requested {
                         Link("Open in Spotify", destination: id.url)
                     }
                     Spacer()
@@ -363,13 +362,7 @@ struct Transport: View {
 
     @ViewBuilder private var status: some View {
         Image(systemName: "waveform").foregroundStyle(.secondary)
-        if model.demo {
-            Text(
-                model.stage == .library && model.tableMode
-                    ? "Double-click a track to play" : "Click a cover to play or its title to browse"
-            )
-            .foregroundStyle(.secondary).lineLimit(2)
-        } else if model.needsOutput {
+        if model.needsOutput {
             Text("Play in your browser or on another device").foregroundStyle(.secondary).lineLimit(2)
         } else if player.closed {
             Text("Spotify is closed").foregroundStyle(.secondary)
@@ -416,29 +409,25 @@ struct Transport: View {
             Button("Up Next", systemImage: "list.bullet", action: { showQueue = true })
                 .help("Up Next").labelStyle(.iconOnly)
         }
-        if model.demo {
-            Text("Demo · No audio").font(.callout).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-        } else {
-            if model.spotify.hasPlayback {
-                if !player.onDesktop {
-                    Button("Refresh Playback", systemImage: "arrow.clockwise", action: player.observe)
-                        .labelStyle(.iconOnly).help("Refresh playback on the selected device")
-                        .disabled(player.busy)
-                }
-                Button {
-                    outputs = true
-                } label: {
-                    Label(model.needsOutput ? "Choose Output" : player.output, systemImage: "hifispeaker")
-                        .labelStyle(AdaptiveLabelStyle(compact: !mini && width < 800 && !model.needsOutput))
-                        .lineLimit(1).frame(maxWidth: mini ? 135 : width < 800 ? 95 : 156)
-                }
-                .disabled(player.busy).help("Choose a Spotify Connect device\n\(player.output)")
-            } else if !mini {
-                Text(player.output).font(.callout)
-                    .lineLimit(1).help("Spotify Desktop may be controlling another device. The output isn’t reported.")
+        if model.spotify.hasPlayback {
+            if !player.onDesktop {
+                Button("Refresh Playback", systemImage: "arrow.clockwise", action: player.observe)
+                    .labelStyle(.iconOnly).help("Refresh playback on the selected device")
+                    .disabled(player.busy)
             }
-            SpotifyCredit(track: player.state.track?.id ?? model.single?.entry.trackID)
+            Button {
+                outputs = true
+            } label: {
+                Label(model.needsOutput ? "Choose Output" : player.output, systemImage: "hifispeaker")
+                    .labelStyle(AdaptiveLabelStyle(compact: !mini && width < 800 && !model.needsOutput))
+                    .lineLimit(1).frame(maxWidth: mini ? 135 : width < 800 ? 95 : 156)
+            }
+            .disabled(player.busy).help("Choose a Spotify Connect device\n\(player.output)")
+        } else if !mini {
+            Text(player.output).font(.callout)
+                .lineLimit(1).help("Spotify Desktop may be controlling another device. The output isn’t reported.")
         }
+        SpotifyCredit(track: player.state.track?.id ?? model.single?.entry.trackID)
     }
 }
 
@@ -460,9 +449,7 @@ struct UpNext: View {
             } else {
                 Text("Local selection · \(model.player.selection.count)").font(.headline)
                 Text(
-                    model.demo
-                        ? "Frozen when you pressed Play."
-                        : "Frozen at playback. Changes to rules won’t edit Spotify’s queue. Shuffle or device settings can change the order."
+                    "Frozen at playback. Changes to rules won’t edit Spotify’s queue. Shuffle or device settings can change the order."
                 )
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 List(model.player.selection, id: \.self) { id in
@@ -471,7 +458,7 @@ struct UpNext: View {
                             model.info(for: id)?.title ?? model.library.entries.first { $0.trackID == id }?.label.nonempty
                                 ?? "Track · \(id.rawValue.suffix(7))")
                         Spacer()
-                        if !model.demo { Link("Open", destination: id.url) }
+                        Link("Open", destination: id.url)
                     }
                 }
             }
@@ -486,7 +473,7 @@ struct UpNext: View {
                     }
                 }.disabled(loading)
             }
-            if !model.demo { SpotifyCredit() }
+            SpotifyCredit()
         }.padding(16).frame(width: 350, height: 340)
     }
 }

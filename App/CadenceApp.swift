@@ -22,14 +22,10 @@ struct CadenceApp: App {
             LibraryCommands(model: model)
             CommandGroup(after: .newItem) {
                 Button("Import Tracks…") { model.sheet = .paste("") }
-                    .keyboardShortcut("i").disabled(model.demo || !model.editable || model.sheet != nil)
+                    .keyboardShortcut("i").disabled(!model.editable || model.sheet != nil)
                 Button("New Smart Playlist…") { model.newPlaylist() }
                     .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!model.editable || model.sheet != nil)
                 Button("Manage Tags…") { model.sheet = .manageTags }.disabled(!model.editable || model.sheet != nil)
-                Divider()
-                Button(model.demo ? "Open Personal Library" : "Explore Demo Library") {
-                    Task { await model.open(demo: !model.demo) }
-                }.disabled(model.sheet != nil)
             }
             CommandGroup(after: .textEditing) {
                 Button("Filter Tracks") {
@@ -91,7 +87,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate {
             }
         }
         guard responder is NSTableView, model.tableFocused else { return false }
-        if key == "v", flags == .command, !model.demo, model.editable {
+        if key == "v", flags == .command, model.editable {
             model.sheet = .paste(NSPasteboard.general.string(forType: .string) ?? "")
             return true
         }
@@ -230,7 +226,7 @@ struct MainWindow: View {
                                 .labelStyle(.titleAndIcon)
                         } else if model.exploring {
                             Button("Start over", systemImage: "arrow.counterclockwise") {
-                                model.navigate(to: model.demo ? .all : .search)
+                                model.navigate(to: .search)
                             }.help("Start from your music again")
                         } else if model.stage != .library {
                             Button("Back to \(model.title(for: model.returnStage))", systemImage: "chevron.left") {
@@ -294,7 +290,7 @@ struct MainWindow: View {
         }
         .onChange(of: model.editable, initial: true) {
             guard model.editable, model.connectOnLaunch else { return }
-            guard !model.demo, !model.spotify.connected else {
+            guard !model.spotify.connected else {
                 model.connectOnLaunch = false
                 return
             }

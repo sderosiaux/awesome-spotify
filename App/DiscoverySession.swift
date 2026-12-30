@@ -231,7 +231,7 @@ extension Workspace {
     var musicMap: Bool { canTravel || (following && spotify.connected && player.state.track != nil) }
 
     func listeningPage(focus: TrackInfo? = nil) -> DiscoveryPage? {
-        guard spotify.connected || demo else { return nil }
+        guard spotify.connected else { return nil }
         let id = focus?.id ?? commandEntries.first?.trackID
         let anchor = focus ?? id.flatMap { info(for: $0) }
         let deck = trail.deck.flatMap { $0.anchor == id ? $0 : nil }

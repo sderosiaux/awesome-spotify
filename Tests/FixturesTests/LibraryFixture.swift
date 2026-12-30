@@ -2,7 +2,12 @@ import Domain
 import Foundation
 import Spotify
 
-public enum Demo {
+enum LibraryFixture {
+    static let requested: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["CADENCE_TEST_ROOT"] != nil && environment["CADENCE_TEST_LIBRARY"] == "1"
+    }()
+
     private static let recordings: [(title: String, artist: String, tags: [Int], seconds: Int)] = [
         ("Glass Harbor", "Mira Vale", [], 338),
         ("Daylight Signal", "Studio Ember", [], 259),
@@ -22,7 +27,7 @@ public enum Demo {
         ("Invisible Paths", "Yellow Canal", [2], 389),
     ]
 
-    public static func library(at now: Date) -> Library {
+    static func library(at now: Date) -> Library {
         let activity = TagGroup(name: "Activity")
         let mood = TagGroup(name: "Mood")
         let tags = [
@@ -46,7 +51,7 @@ public enum Demo {
             playlists: [movement, gentle], pins: [.playlist(movement.id), .tag(tags[2].id)])
     }
 
-    public static func info(for id: TrackID) -> TrackInfo? {
+    static func info(for id: TrackID) -> TrackInfo? {
         guard id.isDemo, let index = Int(id.rawValue.suffix(11)), recordings.indices.contains(index) else { return nil }
         let record = recordings[index]
         return TrackInfo(id: id, title: record.title, artist: record.artist, durationMS: record.seconds * 1_000)
@@ -57,16 +62,16 @@ public enum Demo {
     }
 }
 
-public actor FakePlayer: PlaybackController {
-    public nonisolated let capabilities = PlaybackCapabilities(selectionLimit: Int.max, canSeek: true)
+actor FakePlayer: PlaybackController {
+    nonisolated let capabilities = PlaybackCapabilities(selectionLimit: Int.max, canSeek: true)
     private var tracks: [TrackInfo] = []
     private var index = 0
     private var playing = false
     private var progress = 0
     private var started = Date()
-    public init() {}
+    init() {}
 
-    public func observedState() -> PlaybackState {
+    func observedState() -> PlaybackState {
         guard !tracks.isEmpty else { return PlaybackState(deviceName: "Demo player") }
         if playing, position >= (tracks[index].durationMS ?? .max) {
             if index + 1 < tracks.count {
@@ -79,10 +84,10 @@ public actor FakePlayer: PlaybackController {
         return PlaybackState(track: tracks[index], isPlaying: playing, deviceName: "Demo player", progressMS: position)
     }
 
-    public func playTrack(_ id: TrackID) throws { try playSelection([id], startAt: 0) }
+    func playTrack(_ id: TrackID) throws { try playSelection([id], startAt: 0) }
 
-    public func playSelection(_ ids: [TrackID], startAt index: Int) throws {
-        let selection = ids.compactMap(Demo.info)
+    func playSelection(_ ids: [TrackID], startAt index: Int) throws {
+        let selection = ids.compactMap(LibraryFixture.info)
         guard ids.indices.contains(index), selection.count == ids.count else {
             throw LibraryError("The demo player only accepts sample tracks.")
         }
@@ -93,21 +98,21 @@ public actor FakePlayer: PlaybackController {
     }
 
     private var position: Int { progress + (playing ? Int(Date().timeIntervalSince(started) * 1_000) : 0) }
-    public func seek(toMS value: Int) {
+    func seek(toMS value: Int) {
         progress = value
         started = Date()
     }
-    public func toggle() {
+    func toggle() {
         guard !tracks.isEmpty else { return }
         seek(toMS: position)
         playing.toggle()
     }
-    public func previous() {
+    func previous() {
         guard !tracks.isEmpty else { return }
         index = (index + tracks.count - 1) % tracks.count
         seek(toMS: 0)
     }
-    public func next() {
+    func next() {
         guard !tracks.isEmpty else { return }
         index = (index + 1) % tracks.count
         seek(toMS: 0)

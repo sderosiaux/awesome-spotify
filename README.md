@@ -4,18 +4,18 @@
 
 [**Download Cadence for Mac ↓**](https://github.com/sderosiaux/awesome-spotify/releases/latest/download/Cadence.dmg) · macOS 14+ · Apple silicon and Intel · [First launch](#try-cadence-on-your-mac)
 
-Apple hasn't notarized this build. Spotify search requires Premium and your own Spotify Client ID. You can try the demo or play pasted links through Spotify Desktop without a Client ID.
+For discovery, connect with Spotify Premium and your own Spotify Client ID. Apple hasn't notarized this build.
 
 Start with a song you have on repeat. Keep the pulse, try something softer, or ask for *the same slow build, but with guitars*.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/explore-still.webp">
-  <img src="assets/explore.webp" width="100%" alt="From Glass Harbor, a click on Weightless plays Constellation Map. Sunrise leads to Soft Departure. Earlier covers stay within reach at the top.">
+  <img src="assets/explore.webp" width="100%" alt="Following two musical directions from a song. Earlier covers stay within reach at the top.">
 </picture>
 
 Click a cover to play it and see where it leads. Curious about the turn you missed? Click an earlier cover in the top bar to go back without interrupting the music.
 
-[How recommendations work](#how-recommendations-work) · [Save a moment](#save-the-moment-at-421) · [Set up Spotify](#try-cadence-on-your-mac)
+[How recommendations work](#how-recommendations-work) · [Save a moment](#save-the-moment-at-421) · [Set up Spotify](#connect-spotify)
 
 ## Start with a feeling
 
@@ -39,11 +39,11 @@ In **Relevance** order, Love (L) pulls similar sounds up the current mix. Pass (
 
 The bass comes back after a long silence. Press **⌥⌘6**. Replay that moment and Cadence starts at 4:14, so you hear the silence too.
 
-![In Moments, a heart at 4:21 in Outer Lane leads to two other saved passages, at 1:59 in Southbound and 3:14 in Slow Parallels.](assets/moments.webp)
+![A heart at 4:21 leads to two other saved passages at 1:59 and 3:14.](assets/moments.webp)
 
 Open **Moments** with ⌘6. Describe the drop to find others you've marked, or choose **Analyze my copy** to compare passages in audio files you own. Cadence never records Spotify audio. New catalog picks play from the start.
 
-*These previews use sample tracks and custom tags. The demo is silent. Search and Moments require Spotify.*
+*The screenshots use fictional artwork and titles. Cadence opens your own library.*
 
 ## Try Cadence on your Mac
 
@@ -51,23 +51,16 @@ Open [Cadence.dmg](https://github.com/sderosiaux/awesome-spotify/releases/latest
 
 The app has an ad hoc signature. If macOS says it can't verify the developer, read [Apple's guidance](https://support.apple.com/en-us/102445). Only if you trust this build, go to **System Settings → Privacy & Security → Open Anyway** after the first attempt.
 
-**Play a song you know.** Open Spotify Desktop, copy a track link and press ⌘I in Cadence to import it. Select the track, press Return and allow Cadence to control Spotify. This works without a Client ID.
-
-**Try the silent demo.** Choose **File → Explore Demo Library**, select *Glass Harbor* and click **Explore from here**. Return to **File → Open Personal Library** to connect Spotify.
-
-For search and recommendations, follow the Spotify setup below. Basic search works without Apple Intelligence or the Embeat files. On-device AI requires macOS 26+ on Apple silicon with Apple Intelligence enabled.
-
-<details>
-<summary><strong>Connect Spotify and play through your browser or another device</strong></summary>
+### Connect Spotify
 
 1. Create a [Web API app for personal use](https://developer.spotify.com/dashboard) with a [Spotify Premium account](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers).
 2. Register `http://127.0.0.1:43821/callback` as the [redirect URI](https://developer.spotify.com/personal/documentation/web-api/concepts/redirect_uri).
-3. In **Cadence → Settings → Spotify**, paste the public Client ID, leave **Playback & queue** enabled and click **Connect**. Approve access in your browser. Saved tracks and playlists are optional.
+3. Choose **Connect Spotify** in Cadence. Paste the public Client ID, leave **Playback & queue** enabled and click **Connect**. Approve access in your browser. Saved tracks and playlists are optional.
 4. Choose an output at the bottom of Cadence. For playback without Spotify Desktop, choose **Open Web Player**, sign in and keep the tab open. Start a song there if the browser doesn't appear, then refresh the device list.
 
-Spotify handles playback. With Spotify Connect, Option-click a cover to start at 2:00 on longer tracks.
+Press **⌘K**, search for a song you love and click its cover to play. With Spotify Connect, Option-click a cover to start at 2:00 on longer tracks.
 
-</details>
+Basic search works without Apple Intelligence or Embeat. On-device AI requires macOS 26+ on a compatible Apple silicon Mac. You can also import links with ⌘I and play them through Spotify Desktop with macOS Automation permission.
 
 <details>
 <summary><strong>Enable sound matching and popularity with Embeat</strong></summary>

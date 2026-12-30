@@ -305,7 +305,7 @@ final class SpotifyBrowser {
 
 extension Workspace {
     func loadDetails(for ids: Set<UUID>) {
-        guard !demo, !source.isProviderSource, !ids.isEmpty else { return }
+        guard !source.isProviderSource, !ids.isEmpty else { return }
         guard ids.count <= 100 else {
             errorMessage = "Select up to 100 tracks to look up their details."
             return
@@ -361,7 +361,7 @@ extension Workspace {
     }
 
     func addToLibrary(_ entries: [Entry]) {
-        guard !demo, spotify.connected, !entries.isEmpty else { return }
+        guard spotify.connected, !entries.isEmpty else { return }
         let instant = Date()
         edit { library in
             library.add(
