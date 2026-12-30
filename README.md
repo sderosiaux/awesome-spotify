@@ -1,6 +1,6 @@
-# <img src="App/Assets.xcassets/AppIcon.appiconset/Cadence-128@2x.png" alt="" width="44" align="absmiddle"> Cadence
+# <img src="App/Assets.xcassets/AppIcon.appiconset/Cadence-128@2x.png" alt="" width="44" align="absmiddle"> awesome-spotify
 
-**Music discovery for Spotify on Mac, powered by Apple Intelligence.**
+**Cadence** is a native Mac app for discovering music on Spotify with Apple Intelligence.
 
 Start with a song you have on repeat. Keep the pulse, try something softer, or ask for *the same slow build, but with guitars*.
 
@@ -43,7 +43,7 @@ Open **Moments** with ⌘6. Describe the drop to find others you've marked, or c
 
 ## Try Cadence on your Mac
 
-Clone this repo, open [Cadence.xcodeproj](Cadence.xcodeproj) in Xcode and press ⌘R with the **Cadence** scheme selected. Cadence runs on macOS 14+. On-device AI requires macOS 26+ with Apple Intelligence enabled. Basic search works without it.
+Clone `awesome-spotify`, open [Cadence.xcodeproj](Cadence.xcodeproj) in Xcode and press ⌘R with the **Cadence** scheme selected. Cadence runs on macOS 14+. On-device AI requires macOS 26+ with Apple Intelligence enabled. Basic search works without it.
 
 Choose **File → Explore Demo Library**, select *Glass Harbor* and click **Explore from here**. Return to **File → Open Personal Library** to connect Spotify.
 
