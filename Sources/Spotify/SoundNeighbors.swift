@@ -191,6 +191,12 @@ actor SoundEngine {
     private var references: [(Population, PopularityDistribution?)] = []
     var hasPopularity: Bool { catalog?.popularity != nil }
 
+    func unload() {
+        catalog = nil
+        recent.removeAll()
+        references.removeAll()
+    }
+
     func load(_ root: URL) throws {
         catalog = try LocalCatalog(root)
         recent.removeAll()

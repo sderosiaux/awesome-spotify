@@ -19,16 +19,6 @@ struct CadenceSettings: View {
     }
     private var locked: Bool { !model.editable || model.sheet != nil || spotify.signingIn }
 
-    private func chooseSoundFiles() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Prepare locally"
-        panel.message = "Choose your Embeat folder with model.pt and the three Parquet files. A new catalog needs about 37 GB."
-        if panel.runModal() == .OK, let url = panel.url { model.sound.start(importing: url) }
-    }
-
     var body: some View {
         TabView {
             Form {
@@ -84,39 +74,8 @@ struct CadenceSettings: View {
                 if let status { Text(status).foregroundStyle(.secondary) }
             }
             .tabItem { Label("Library", systemImage: "internaldrive") }
-            Form {
-                Section("Explore by sound") {
-                    LabeledContent {
-                        if model.sound.busy { ProgressView().controlSize(.small) }
-                        Text(model.sound.status).foregroundStyle(.secondary)
-                    } label: {
-                        Label("Embeat", systemImage: "waveform")
-                    }
-                    if let error = model.sound.issue {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
-                    }
-                    Text("Cadence compares tracks on this Mac. If a track has no local profile, Explore uses its other sources.")
-                        .fixedSize(horizontal: false, vertical: true)
-                    if model.sound.busy {
-                        Button("Pause preparation") { model.sound.pause() }
-                    } else if model.sound.popularityReady {
-                        Button("Show catalog in Finder") { NSWorkspace.shared.open(model.sound.directory) }
-                    } else {
-                        Button("Choose source folder…") { chooseSoundFiles() }
-                        Button("Check again") { model.sound.start() }
-                    }
-                }
-                Section("Reinstalling Cadence") {
-                    Text("Keep the three Embeat 45M Parquet files and the EmbeatMLP model.pt together in Music/Cadence/Embeat. Cadence rebuilds missing files at launch. You can also choose a different source folder.")
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let folder = model.sound.recoveryFolder, FileManager.default.fileExists(atPath: folder.path) {
-                        Button("Show source files in Finder") { NSWorkspace.shared.open(folder) }
-                    }
-                    Text("GD Studio · Embeat 45M (ae53c75e) · EmbeatMLP (69b0e6ca). Source terms apply.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .tabItem { Label("Sound", systemImage: "waveform") }
+            SoundSetup(model: model, inSettings: true)
+                .tabItem { Label("Sound", systemImage: "waveform") }
         }
         .formStyle(.grouped)
         .frame(width: 560, height: 570)

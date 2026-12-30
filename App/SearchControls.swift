@@ -83,8 +83,9 @@ struct PopularityPicker: View {
             .labelsHidden().pickerStyle(.menu).fixedSize()
             .help("Historical Spotify popularity from Embeat. Unrated tracks stay at the end in either direction.")
         } else if model.popularityOrder != .relevance {
-            Label(model.sound.busy ? "Preparing popularity…" : "Popularity needs Embeat", systemImage: "info.circle")
-                .font(.callout).foregroundStyle(Ink.quiet).help("Open Settings → Sound for local catalog status.")
+            Button(model.sound.busy ? "Preparing popularity…" : "Enable popularity…", systemImage: "waveform") {
+                model.sheet = .sound
+            }.buttonStyle(PressStyle(compact: true)).help("View sound catalog options")
         }
     }
 }

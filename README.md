@@ -65,9 +65,15 @@ Basic search works without Apple Intelligence or Embeat. On-device AI requires m
 <details>
 <summary><strong>Enable sound matching and popularity with Embeat</strong></summary>
 
-Get authorized copies of GD Studio's [three Embeat Parquet files](https://huggingface.co/datasets/GD-Studio/embeat_45m_spotify_tracks/tree/ae53c75e3ebc1c22de80d56abc179cdaf9efba2a/data) and [EmbeatMLP model.pt](https://huggingface.co/GD-Studio/embeat-track2vec/blob/69b0e6caa428b7415f72ea7ce8df53732e10cbad/checkpoints/EmbeatMLP/model.pt). Put them in `~/Music/Cadence/Embeat/` before launch or choose the folder in **Settings → Sound**. Cadence verifies the files and builds the index offline. Keep the originals for reinstalls.
+If you skip this step, you can still explore by song, artist, style and duration. Embeat adds tempo, energy and historical popularity for tracks it covers. The download contains profiles. Playback stays on Spotify.
 
-Allow about 37 GB for the working catalog, 9.5 GB for the originals and extra space during preparation. Cadence never downloads the catalog. Artist and style discovery work through Spotify Search even if you skip this step.
+1. Choose **Compare tempo & energy** after **More like this**, or go to **Settings → Sound**.
+2. Choose **Set up with Hugging Face**. GD Studio restricts [Embeat 45M](https://huggingface.co/datasets/GD-Studio/embeat_45m_spotify_tracks) to noncommercial study. Sign in with your own account and review the information Hugging Face shares with GD Studio when you request access.
+3. Pick a drive with **41 GB free** and confirm the **9.5 GB download**. Cadence verifies each file and builds the index on your Mac. The finished catalog uses about **37 GB**, including the source files.
+
+Pause or resume in **Settings → Sound**. After quitting mid-download, sign in again to resume. Cadence keeps completed parts on disk and the access token in memory. Once installed, sound matching runs offline. Spotify checks which suggestions you can play.
+
+Choosing **Remove index only** keeps the files for an offline rebuild. If you already have a Cadence Sound folder or authorized copies of the [three Parquet files](https://huggingface.co/datasets/GD-Studio/embeat_45m_spotify_tracks/tree/ae53c75e3ebc1c22de80d56abc179cdaf9efba2a/data) and [model.pt](https://huggingface.co/GD-Studio/embeat-track2vec/blob/69b0e6caa428b7415f72ea7ce8df53732e10cbad/checkpoints/EmbeatMLP/model.pt), choose **Use local files**. A manual import keeps your originals separate from the 37 GB working copy.
 
 Embeat compares whole tracks using characteristics such as tempo and energy. **Popularity** uses a historical [Spotify score](https://developer.spotify.com/business/documentation/web-api/reference/get-track) stored in Embeat. Cadence calculates relative ranks using artist genre tags and your duration and year filters. Unscored tracks sort last in either direction. **My Plays** holds personal counts you enter or import.
 

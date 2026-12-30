@@ -52,7 +52,11 @@ extension Workspace {
         case .style, .name, .unsupported: return nil
         case .popular, .obscure:
             let order: PopularityOrder = command.action == .popular ? .popular : .rare
-            guard sound.popularityReady else { return unavailable("Prepare Embeat in Settings → Sound") }
+            guard sound.popularityReady else {
+                return CommandChoice(title: "Set up popularity sorting", symbol: "waveform", detail: "Embeat") { [self] in
+                    sheet = .sound
+                }
+            }
             if !term.isEmpty {
                 guard spotify.connected else { return unavailable("Connect Spotify to search") }
                 return CommandChoice(title: "\(order.title) · \(term)", symbol: "arrow.up.arrow.down") { [self] in

@@ -26,6 +26,12 @@ struct PKCE: Sendable {
     var redirectURI: String { "http://127.0.0.1:\(port)/callback" }
 
     var authorizationURL: URL {
+        authorizationURL(
+            at: URL(string: "https://accounts.spotify.com/authorize")!,
+            scope: features.flatMap(\.scopes).sorted().joined(separator: " "))
+    }
+
+    func authorizationURL(at endpoint: URL, scope: String) -> URL {
         var fields = [
             "response_type": "code",
             "client_id": clientID,
@@ -34,10 +40,8 @@ struct PKCE: Sendable {
             "code_challenge_method": "S256",
             "code_challenge": Self.base64url(Data(SHA256.hash(data: Data(verifier.utf8)))),
         ]
-        if !features.isEmpty {
-            fields["scope"] = features.flatMap(\.scopes).sorted().joined(separator: " ")
-        }
-        var components = URLComponents(string: "https://accounts.spotify.com/authorize")!
+        if !scope.isEmpty { fields["scope"] = scope }
+        var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
         components.percentEncodedQuery = SpotifyHTTP.query(fields)
         return components.url!
     }
@@ -110,7 +114,7 @@ enum SpotifyLoopback {
     }
 
     static func authorize(
-        _ grant: PKCE, timeout: Duration = .seconds(120),
+        _ grant: PKCE, timeout: Duration = .seconds(120), authorizationURL: URL? = nil,
         open: @MainActor @Sendable (URL) -> Bool = { NSWorkspace.shared.open($0) }
     ) async throws -> String {
         try Task.checkCancellation()
@@ -160,7 +164,7 @@ enum SpotifyLoopback {
             try Task.checkCancellation()
             switch event {
             case .ready:
-                guard await open(grant.authorizationURL) else { throw SpotifyError.browser }
+                guard await open(authorizationURL ?? grant.authorizationURL) else { throw SpotifyError.browser }
             case .accept(let connection):
                 guard !accepted, clients.count < 8,
                     case .hostPort(.ipv4(let peer), _) = connection.endpoint, peer == .loopback

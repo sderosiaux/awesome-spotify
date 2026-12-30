@@ -133,7 +133,7 @@ struct MusicMap: View {
             ).padding(.bottom, -18)
         }
         .animation(reduceMotion ? nil : Ink.pathMotion, value: hover)
-        .onChange(of: "\(track.id.rawValue)-\(request)-\(model.sound.ready)", initial: true) {
+        .onChange(of: "\(track.id.rawValue)-\(request)", initial: true) {
             guard let page = model.listeningPage(focus: track) else { return }
             if request == 0, let deck, !deck.mixes.isEmpty, !model.sound.ready || deck.checkedSound { return }
             let active = deck ?? ListeningDeck(anchor: track.id)

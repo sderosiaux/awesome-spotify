@@ -53,7 +53,10 @@ struct SoundArchive: Codable {
     static let weights = "checkpoints/EmbeatMLP/model.pt"
     static let indexFolder = "index-v1"
     static func size(_ url: URL) -> Int? {
-        try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        // A URL caches the first size it reads, even after a resumed write through FileHandle.
+        var current = url
+        current.removeCachedResourceValue(forKey: .fileSizeKey)
+        return try? current.resourceValues(forKeys: [.fileSizeKey]).fileSize
     }
 
     static func open(_ root: URL) throws -> Self {

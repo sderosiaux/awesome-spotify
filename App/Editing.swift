@@ -7,6 +7,7 @@ struct LibrarySheet: View {
 
     var body: some View {
         switch sheet {
+        case .sound: SoundSetup(model: model, inSettings: false).frame(width: 560, height: 465)
         case .paste(let text):
             ImportSheet(initial: text, model: model)
         case .output(let track): OutputPicker(model: model, pending: track)

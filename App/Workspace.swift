@@ -9,6 +9,7 @@ enum ListeningStage { case library, nowPlaying, picks, albums, discovery, moment
 
 enum Sheet: Identifiable {
     case paste(String)
+    case sound
     case playCounts(TrackID?)
     case output(TrackStart?)
     case startAt(TrackInfo)
@@ -21,6 +22,7 @@ enum Sheet: Identifiable {
     var id: String {
         switch self {
         case .paste: "paste"
+        case .sound: "sound"
         case .playCounts: "playCounts"
         case .output: "output"
         case .startAt: "startAt"

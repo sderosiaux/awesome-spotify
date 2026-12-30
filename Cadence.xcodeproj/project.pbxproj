@@ -13,6 +13,7 @@
 		2D2AF7DEEE03D014F217A271 /* Sidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB096FF701A46755428FFF84 /* Sidebar.swift */; };
 		2F342FA837DFAB40296C4A08 /* TrackTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2C11E97435F0942B57E063 /* TrackTable.swift */; };
 		4853B413EE4E12185F94CC69 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1B68F63B9C3943CFA7D604 /* Settings.swift */; };
+		EFD16DBA22E3CA369BB61B98 /* SoundSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6892B49D34608DCE1BBE0756 /* SoundSetup.swift */; };
 		4CE76246D667071D9544EB76 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E12B7144F92806456FB7AC2 /* Player.swift */; };
 		55CCEB3E7931A4F17935F67E /* Spotify in Frameworks */ = {isa = PBXBuildFile; productRef = BBF3A0AB11B600A8562BEC80 /* Spotify */; };
 		56E3CA7D07378067C78E33D4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2853B8D1FE336FB781CDD2CD /* Assets.xcassets */; };
@@ -83,6 +84,7 @@
 		A1FA7B3C83AC7CA6EB714017 /* Editing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editing.swift; sourceTree = "<group>"; };
 		AB096FF701A46755428FFF84 /* Sidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar.swift; sourceTree = "<group>"; };
 		AC1B68F63B9C3943CFA7D604 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
+		6892B49D34608DCE1BBE0756 /* SoundSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSetup.swift; sourceTree = "<group>"; };
 		D000EA097FC9C235F599692D /* OutputPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputPicker.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -131,6 +133,7 @@
 				8E12B7144F92806456FB7AC2 /* Player.swift */,
 				0476222099CD290DBD6872DA /* RuleEditor.swift */,
 				AC1B68F63B9C3943CFA7D604 /* Settings.swift */,
+				6892B49D34608DCE1BBE0756 /* SoundSetup.swift */,
 				AB096FF701A46755428FFF84 /* Sidebar.swift */,
 				5184719AA73E951FC865F272 /* SpotifyBrowser.swift */,
 				6B6759F8CF4FBC035F443082 /* TagManager.swift */,
@@ -318,6 +321,7 @@
 				4CE76246D667071D9544EB76 /* Player.swift in Sources */,
 				036CCF0C82795009CDBE3F42 /* RuleEditor.swift in Sources */,
 				4853B413EE4E12185F94CC69 /* Settings.swift in Sources */,
+				EFD16DBA22E3CA369BB61B98 /* SoundSetup.swift in Sources */,
 				2D2AF7DEEE03D014F217A271 /* Sidebar.swift in Sources */,
 				DA7040B3E133617F68EBA21A /* SpotifyBrowser.swift in Sources */,
 				71445E63591E565758F476F9 /* TagManager.swift in Sources */,
@@ -360,7 +364,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -370,7 +374,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.cadence.organizer;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;
@@ -389,7 +393,7 @@
 				EXCLUDED_SOURCE_FILE_NAMES = LibraryFixture.swift;
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -399,7 +403,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.cadence.organizer;
 				SDKROOT = macosx;
 				SWIFT_STRICT_CONCURRENCY = complete;

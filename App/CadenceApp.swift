@@ -212,6 +212,7 @@ struct MainWindow: View {
                                     }
                                 }
                                 Divider()
+                                SoundBanner(model: model)
                                 Transport(model: model)
                             }
                         }
@@ -279,6 +280,15 @@ struct MainWindow: View {
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
             model.tick()
+            model.sound.driveMounted()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willUnmountNotification)) { event in
+            if let volume = event.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL {
+                model.sound.driveWillUnmount(volume)
+            }
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
+            model.sound.driveMounted()
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in model.tick() }
         .task(id: model.player.observing) { await model.player.pollDesktop() }

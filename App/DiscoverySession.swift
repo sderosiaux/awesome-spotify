@@ -19,6 +19,7 @@ struct DiscoveryPage: Identifiable {
     var filters = TrackFilters()
     var issue: String?
     var deck: ListeningDeck?
+    var similarTo: TrackInfo?
     var colorIndex: Int?
     var discovery: DiscoveryBatch?
     var order: PopularityOrder = .relevance
@@ -100,6 +101,7 @@ final class DiscoverySession {
         current = DiscoveryPage(
             title: title, prompts: Array(prompts.suffix(3)), genre: page.genre,
             avoid: page.avoid, duration: page.duration, filters: page.filters, order: page.order)
+        if turn == .closer { current.similarTo = anchor }
         let id = current.id
         loading = true
         let client = model.spotify.client
